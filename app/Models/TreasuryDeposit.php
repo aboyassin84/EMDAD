@@ -32,6 +32,11 @@ class TreasuryDeposit extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function claim()
+    {
+        return $this->hasOne(FinancialClaim::class, 'treasury_deposit_id');
+    }
+
     public static function nextNumber(): string
     {
         $year = now()->format('Y');

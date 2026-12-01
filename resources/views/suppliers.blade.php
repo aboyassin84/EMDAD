@@ -20,9 +20,15 @@
                         <tr>
                             <th>#</th>
                             <th>الاسم</th>
+                            <th>الفئة</th>
+                            <th>اسم المستفيد الثلاثي</th>
                             <th>الهاتف</th>
+                            <th>المصرف</th>
+                            <th>رقم الحساب</th>
                             <th>ملاحظات</th>
+                            <th>الرصيد</th>
                             <th>الفواتير</th>
+                            <th>عن طريق</th>
                             <th>إجراءات</th>
                         </tr>
                     </thead>
@@ -31,13 +37,19 @@
                             <tr>
                                 <td>{{ $loop->iteration }}</td>
                                 <td class="fw-bold">{{ $supplier->name }}</td>
+                                <td>{{ $supplier->category->name ?? '—' }}</td>
+                                <td>{{ $supplier->beneficiary_name ?: '—' }}</td>
                                 <td>{{ $supplier->phone ?: '—' }}</td>
+                                <td>{{ $supplier->bank_name ?: '—' }}</td>
+                                <td>{{ $supplier->account_number ?: '—' }}</td>
                                 <td>{{ $supplier->notes ?: '—' }}</td>
-                                <td>{{ $supplier->invoices_count }}</td>
+                                <td class="fw-bold">@money($supplier->creditBalance())</td>
+                                <td>{{ ($supplier->invoices_count ?? 0) + ($supplier->invoice_items_count ?? 0) }}</td>
+                                <td>{{ $supplier->referred_by ?: '—' }}</td>
                                 <td>
                                     @can('تعديل')
                                     <button class="btn btn-warning btn-sm" data-bs-toggle="modal" data-bs-target="#editModal{{ $supplier->id }}">تعديل</button>
-                                    @if ($supplier->invoices_count == 0)
+                                    @if (($supplier->invoices_count ?? 0) == 0 && ($supplier->invoice_items_count ?? 0) == 0)
                                     <form action="{{ route('suppliers.destroy', $supplier) }}" method="POST" class="d-inline" data-confirm-title="تأكيد حذف المورد">
                                         @csrf @method('DELETE')
                                         <button class="btn btn-danger btn-sm">حذف</button>
@@ -55,8 +67,23 @@
                                             <div class="modal-body">
                                                 <label class="form-label">الاسم</label>
                                                 <input class="form-control mb-2" name="name" value="{{ $supplier->name }}" required>
+                                                <label class="form-label">الفئة</label>
+                                                <select class="form-select mb-2" name="category_id" required>
+                                                    <option value="">اختر الفئة</option>
+                                                    @foreach ($categories as $category)
+                                                        <option value="{{ $category->id }}" @selected($supplier->category_id == $category->id)>{{ $category->name }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <label class="form-label">الاسم الثلاثي للمستفيد</label>
+                                                <input class="form-control mb-2" name="beneficiary_name" value="{{ $supplier->beneficiary_name }}">
                                                 <label class="form-label">الهاتف</label>
                                                 <input class="form-control mb-2" name="phone" value="{{ $supplier->phone }}">
+                                                <label class="form-label">المصرف</label>
+                                                <input class="form-control mb-2" name="bank_name" value="{{ $supplier->bank_name }}">
+                                                <label class="form-label">رقم الحساب</label>
+                                                <input class="form-control mb-2" name="account_number" value="{{ $supplier->account_number }}">
+                                                <label class="form-label">عن طريق مين</label>
+                                                <input class="form-control mb-2" name="referred_by" value="{{ $supplier->referred_by }}" placeholder="مثال: مدير المبيعات / الموارد البشرية">
                                                 <label class="form-label">ملاحظات</label>
                                                 <textarea class="form-control" name="notes">{{ $supplier->notes }}</textarea>
                                             </div>
@@ -81,8 +108,23 @@
                 <div class="modal-body">
                     <label class="form-label">الاسم</label>
                     <input class="form-control mb-2" name="name" required>
+                    <label class="form-label">الفئة</label>
+                    <select class="form-select mb-2" name="category_id" required>
+                        <option value="">اختر الفئة</option>
+                        @foreach ($categories as $category)
+                            <option value="{{ $category->id }}">{{ $category->name }}</option>
+                        @endforeach
+                    </select>
+                    <label class="form-label">الاسم الثلاثي للمستفيد</label>
+                    <input class="form-control mb-2" name="beneficiary_name">
                     <label class="form-label">الهاتف</label>
                     <input class="form-control mb-2" name="phone">
+                    <label class="form-label">المصرف</label>
+                    <input class="form-control mb-2" name="bank_name">
+                    <label class="form-label">رقم الحساب</label>
+                    <input class="form-control mb-2" name="account_number">
+                    <label class="form-label">عن طريق مين</label>
+                    <input class="form-control mb-2" name="referred_by" placeholder="مثال: مدير المبيعات / الموارد البشرية">
                     <label class="form-label">ملاحظات</label>
                     <textarea class="form-control" name="notes"></textarea>
                 </div>

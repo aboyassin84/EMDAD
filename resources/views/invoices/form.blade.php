@@ -4,31 +4,113 @@
 @section('content')
 @php
     $editing = isset($invoice);
+    $claim = $claim ?? ($editing ? $invoice->claim : null);
     $existingLines = old('lines');
     if (! is_array($existingLines)) {
-        $existingLines = $editing
-            ? $invoice->items->map(fn ($line) => [
+        if ($editing) {
+            $existingLines = $invoice->items->map(fn ($line) => [
+                'supplier_id' => $line->supplier_id,
                 'item_id' => $line->item_id,
                 'quantity' => (float) $line->quantity,
                 'unit_cost' => (float) $line->unit_cost,
                 'profit_percent' => (float) $line->profit_percent,
-            ])->values()->all()
-            : [];
+            ])->values()->all();
+        } else {
+            $existingLines = $existingLinesOverride ?? [];
+        }
     }
     $lastPurchases = $lastPurchases ?? [];
-    $headerReady = $editing || (old('project_id') && old('supplier_id'));
+    $headerReady = $editing || old('project_id') || ($claim && $claim->project_id);
+    $claimAmount = $claim ? (float) $claim->supplierTotal() : null;
+    $claimSuppliers = $claim
+        ? $claim->suppliers->groupBy('supplier_id')->map(fn ($rows) => [
+            'id' => (int) $rows->first()->supplier_id,
+            'name' => $rows->first()->supplier_name,
+            'amount' => (float) $rows->sum('amount'),
+        ])->values()
+        : collect();
+    $lineSuppliers = $claimSuppliers->isNotEmpty()
+        ? $suppliers->whereIn('id', $claimSuppliers->pluck('id'))
+        : $suppliers;
+    $invoiceItemCatalog = $items->map(function ($item) use ($lastPurchases) {
+        $last = $lastPurchases[$item->id] ?? null;
+
+        $categoryName = $item->category->name ?? '';
+
+        return [
+            'id' => $item->id,
+            'name' => $item->name,
+            'category_name' => $categoryName,
+            'text' => $categoryName ? $item->name.' ('.$categoryName.')' : $item->name,
+            'category_id' => $item->category_id,
+            'profit' => (float) $item->default_profit_percent,
+            'unit' => $item->unit,
+            'lastCost' => $last['unit_cost'] ?? '',
+            'lastProfit' => $last['profit_percent'] ?? '',
+            'lastDate' => $last['invoice_date'] ?? '',
+            'lastInvoice' => $last['number'] ?? '',
+        ];
+    })->values();
 @endphp
 <div class="container-fluid p-3 invoice-form-page">
     <div class="alert text-white text-center fw-bold bg-dark mb-3 d-flex justify-content-between align-items-center">
         <a href="{{ route('invoices.index') }}" class="btn btn-light btn-sm">رجوع</a>
         <h4 class="mb-0">{{ $editing ? 'تعديل '.$invoice->number : 'إصدار فاتورة شراء' }}</h4>
-        <span class="stat-chip">{{ $editing ? 'فاتورة غير مسددة قابلة للتعديل' : 'فاتورة جديدة' }}</span>
+        <span class="stat-chip">{{ $editing ? 'فاتورة غير مسددة قابلة للتعديل' : ($claim?->number ?? 'فاتورة جديدة') }}</span>
     </div>
+    <style>
+        .invoice-form-page .select2-container .select2-selection__rendered,
+        .invoice-form-page .select2-results__option {
+            white-space: normal !important;
+            text-overflow: clip !important;
+        }
+        tr[data-supplier-row].is-unbalanced > td {
+            background: #f8d7da !important;
+            color: #842029 !important;
+            font-weight: 800;
+        }
+        tr[data-supplier-row].is-unbalanced > td[data-claim-supplier] {
+            background: #dc3545 !important;
+            color: #fff !important;
+        }
+        tr[data-supplier-row].is-balanced > td {
+            background: #d1e7dd !important;
+            color: #0f5132 !important;
+        }
+    </style>
     @include('partials.alerts')
+
+    @if ($claim)
+        <div class="alert alert-dark d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                الفاتورة مرتبطة بالمطالبة <strong>{{ $claim->number }}</strong>
+                — مشروع <strong>{{ $claim->project->name ?? '—' }}</strong>
+                — قيمة المطالبة <strong>@money($claim->total_cost)</strong>
+                — جزء الموردين للفاتورة <strong>@money($claim->supplierTotal())</strong>
+                @if ($claim->expenseTotal() > 0)
+                    — مصروفات ضمن المطالبة <strong>@money($claim->expenseTotal())</strong>
+                @endif
+                <div class="small mt-1">يمكن إدخال أكثر من صنف لنفس المورد. الفاتورة تُطابق إجمالي الموردين وليس المصروفات المضافة على المطالبة.</div>
+            </div>
+            <a href="{{ route('claims.show', $claim) }}" class="btn btn-sm btn-outline-light">عرض المطالبة</a>
+        </div>
+        <div id="claimMismatch" class="alert alert-warning fw-bold d-none">
+            تنبيه: إجمالي الفاتورة الأصلي لا يساوي قيمة المطالبة.
+        </div>
+        <div id="claimOverrun" class="alert alert-danger fw-bold d-none">
+            لا يمكن حفظ الفاتورة: أصناف أحد الموردين تتجاوز المبلغ المعتمد له في المطالبة.
+        </div>
+    @endif
 
     <form method="POST" action="{{ $editing ? route('invoices.update', $invoice) : route('invoices.store') }}" enctype="multipart/form-data" id="invoiceForm" data-confirm-title="تأكيد حفظ الفاتورة">
         @csrf
         @if ($editing) @method('PUT') @endif
+        @if ($claim)
+            <input type="hidden" name="financial_claim_id" value="{{ $claim->id }}">
+            @if ($claim->project_id)
+                <input type="hidden" name="project_id" id="projectSelect" value="{{ $claim->project_id }}">
+            @endif
+        @endif
 
         <div class="emdad-panel mb-3">
             <div class="emdad-panel-head"><i class="fas fa-sliders me-1"></i> بيانات الفاتورة</div>
@@ -38,73 +120,98 @@
                         <label class="form-label fw-bold">التاريخ</label>
                         <input type="date" name="invoice_date" class="form-control" value="{{ old('invoice_date', $editing ? $invoice->invoice_date->format('Y-m-d') : now()->toDateString()) }}" required>
                     </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-bold">المشروع</label>
-                        <select name="project_id" id="projectSelect" class="form-select" required>
-                            <option value="">اختر المشروع</option>
-                            @foreach ($projects as $project)
-                                <option value="{{ $project->id }}" @selected(old('project_id', $editing ? $invoice->project_id : '') == $project->id)>{{ $project->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-5">
-                        <label class="form-label fw-bold">المورد</label>
-                        <div class="input-group">
-                            <select name="supplier_id" id="supplierSelect" class="form-select" required>
-                                <option value="">اختر المورد</option>
-                                @foreach ($suppliers as $supplier)
-                                    <option value="{{ $supplier->id }}" @selected(old('supplier_id', $editing ? $invoice->supplier_id : '') == $supplier->id)>{{ $supplier->name }}</option>
+                    @if ($claim && $claim->project_id)
+                        <div class="col-md-9">
+                            <label class="form-label fw-bold">المشروع</label>
+                            <input class="form-control" value="{{ $claim->project->name ?? '—' }}" readonly>
+                        </div>
+                    @else
+                        <div class="col-md-9">
+                            <label class="form-label fw-bold">المشروع</label>
+                            <select name="project_id" id="projectSelect" class="form-select" required>
+                                <option value="">اختر المشروع</option>
+                                @foreach ($projects as $project)
+                                    <option value="{{ $project->id }}" @selected(old('project_id', $editing ? $invoice->project_id : '') == $project->id)>{{ $project->name }}</option>
                                 @endforeach
                             </select>
-                            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quickSupplierModal">مورد جديد</button>
                         </div>
-                    </div>
+                    @endif
                 </div>
             </div>
         </div>
 
-        <div id="supplierPurchases" class="emdad-panel mb-3 d-none">
-            <div class="emdad-panel-head d-flex justify-content-between align-items-center">
-                <span><i class="fas fa-truck me-1"></i> مشتريات المورد المحدد</span>
-                <span class="small" id="supplierPurchasesMeta"></span>
+        @if ($claim)
+            <div class="emdad-panel mb-3">
+                <div class="emdad-panel-head">إجمالي الموردين في المطالبة — أضف الأصناف بحرية لكل مورد</div>
+                <div class="table-responsive">
+                    <table class="table table-bordered text-center mb-0 align-middle">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>المورد</th>
+                                <th>المطلوب في المطالبة</th>
+                                <th>المُدخل في الفاتورة</th>
+                                <th style="min-width:180px">صورة فاتورة المورد</th>
+                                <th style="min-width:180px">صورة التحويل</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($claimSuppliers as $row)
+                                @php
+                                    $existing = $editing
+                                        ? $invoice->attachments->where('supplier_id', $row['id'])
+                                        : collect();
+                                @endphp
+                                <tr data-supplier-row="{{ $row['id'] }}" class="is-unbalanced">
+                                    <td>{{ $row['name'] }}</td>
+                                    <td>@money($row['amount'])</td>
+                                    <td class="fw-bold" data-claim-supplier="{{ $row['id'] }}">0.000</td>
+                                    <td class="text-start">
+                                        <input type="file" name="supplier_files[{{ $row['id'] }}][invoice][]" class="form-control form-control-sm" multiple accept="image/*,.pdf">
+                                        @foreach ($existing->where('kind', 'invoice_copy') as $attachment)
+                                            <div class="small mt-1">
+                                                <a href="{{ route('invoices.attachments.download', [$invoice, $attachment]) }}">{{ $attachment->original_name }}</a>
+                                            </div>
+                                        @endforeach
+                                    </td>
+                                    <td class="text-start">
+                                        <input type="file" name="supplier_files[{{ $row['id'] }}][transfer][]" class="form-control form-control-sm" multiple accept="image/*,.pdf">
+                                        @foreach ($existing->where('kind', 'transfer') as $attachment)
+                                            <div class="small mt-1">
+                                                <a href="{{ route('invoices.attachments.download', [$invoice, $attachment]) }}">{{ $attachment->original_name }}</a>
+                                            </div>
+                                        @endforeach
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
             </div>
-            <div class="table-responsive">
-                <table class="table table-bordered text-center mb-0">
-                    <thead class="table-dark">
-                        <tr>
-                            <th>الصنف</th>
-                            <th>الكمية</th>
-                            <th>الإجمالي الأصلي</th>
-                            <th>بعد الربح</th>
-                            <th>مرات الشراء</th>
-                        </tr>
-                    </thead>
-                    <tbody id="supplierPurchasesBody"></tbody>
-                </table>
-            </div>
-        </div>
+        @endif
 
         <div class="emdad-panel mb-3">
             <div class="emdad-panel-head d-flex justify-content-between align-items-center">
                 <span><i class="fas fa-list me-1"></i> أصناف الفاتورة</span>
-                <span class="small">الكمية × السعر الأصلي ثم نسبة الربح</span>
+                <span class="small">نفس المورد يمكن تكرار أصناف متعددة في أسطر منفصلة</span>
             </div>
             <div class="p-3 pb-0">
                 <div class="lines-lock-note {{ $headerReady ? 'd-none' : '' }}" id="linesLockNote">
-                    اختر المشروع والمورد أولاً حتى تتمكن من إضافة الأصناف.
+                    اختر المشروع أولاً حتى تتمكن من إضافة الأصناف.
                 </div>
             </div>
             <div class="table-responsive">
                 <table class="table table-bordered text-center align-middle invoice-lines-table {{ $headerReady ? '' : 'is-locked' }}" id="linesTable">
                     <thead class="table-dark">
                         <tr>
-                            <th style="min-width:240px">الصنف</th>
-                            <th style="min-width:110px">الكمية</th>
-                            <th style="min-width:130px">السعر الأصلي</th>
-                            <th style="min-width:120px">نسبة الربح %</th>
-                            <th style="min-width:130px">السعر بعد الربح</th>
-                            <th style="min-width:130px">الإجمالي الأصلي</th>
-                            <th style="min-width:140px">إجمالي بعد الربح</th>
+                            <th style="min-width:200px">المورد</th>
+                            <th style="min-width:220px">الصنف</th>
+                            <th style="min-width:90px">الكمية</th>
+                            <th style="min-width:110px">سعر الشراء</th>
+                            <th style="min-width:100px">نسبة الربح %</th>
+                            <th style="min-width:110px">صافي الربح</th>
+                            <th style="min-width:110px">إجمالي الربح</th>
+                            <th style="min-width:110px">الإجمالي الأصلي</th>
+                            <th style="min-width:120px">بعد الربح</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -113,24 +220,33 @@
             </div>
             <div class="p-3 d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-success" id="addLineBtn" {{ $headerReady ? '' : 'disabled' }}><i class="fas fa-plus"></i> إضافة صنف</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#quickSupplierModal"><i class="fas fa-truck"></i> مورد جديد</button>
                 <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quickItemModal"><i class="fas fa-box"></i> صنف جديد للسجل</button>
             </div>
         </div>
 
         <div class="row g-3 mb-3">
-            <div class="col-md-4">
+            @if ($claim)
+            <div class="col-md-3">
+                <div class="invoice-sum-card original">
+                    <div class="label">إجمالي الموردين</div>
+                    <div class="value" id="claimCost">{{ \App\Support\Money::format($claim->supplierTotal()) }}</div>
+                </div>
+            </div>
+            @endif
+            <div class="col-md-{{ $claim ? '3' : '4' }}">
                 <div class="invoice-sum-card original">
                     <div class="label">الإجمالي الأصلي</div>
                     <div class="value" id="sumCost">0.000</div>
                 </div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-{{ $claim ? '3' : '4' }}">
                 <div class="invoice-sum-card profit">
                     <div class="label">قيمة الربح</div>
                     <div class="value" id="sumProfit">0.000</div>
                 </div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-{{ $claim ? '3' : '4' }}">
                 <div class="invoice-sum-card after">
                     <div class="label">الإجمالي بعد الأرباح</div>
                     <div class="value" id="sumAfter">0.000</div>
@@ -171,7 +287,7 @@
             </div>
         @endif
 
-        <button class="btn btn-primary w-100 py-3 fw-bold fs-5">{{ $editing ? 'حفظ تعديلات الفاتورة' : 'إصدار الفاتورة' }}</button>
+        <button type="submit" class="btn btn-primary w-100 py-3 fw-bold fs-5" id="saveInvoiceBtn">{{ $editing ? 'حفظ تعديلات الفاتورة' : 'إصدار الفاتورة' }}</button>
     </form>
 </div>
 
@@ -180,25 +296,24 @@
 <template id="lineTemplate">
     <tr class="invoice-line">
         <td>
-            <select name="lines[__i__][item_id]" class="form-select item-select" required>
-                <option value="">اختر الصنف</option>
-                @foreach ($items as $item)
-                    @php $last = $lastPurchases[$item->id] ?? null; @endphp
-                    <option value="{{ $item->id }}"
-                            data-profit="{{ $item->default_profit_percent }}"
-                            data-unit="{{ $item->unit }}"
-                            data-last-cost="{{ $last['unit_cost'] ?? '' }}"
-                            data-last-profit="{{ $last['profit_percent'] ?? '' }}"
-                            data-last-date="{{ $last['invoice_date'] ?? '' }}"
-                            data-last-invoice="{{ $last['number'] ?? '' }}">{{ $item->name }} — {{ $item->category->name ?? '' }}</option>
+            <select name="lines[__i__][supplier_id]" class="form-select line-supplier" required>
+                <option value="">اختر المورد</option>
+                @foreach ($lineSuppliers as $supplier)
+                    <option value="{{ $supplier->id }}" data-category="{{ $supplier->category_id }}">{{ $supplier->name }}</option>
                 @endforeach
             </select>
-            <div class="item-hint small text-muted text-start mt-1"></div>
+        </td>
+        <td>
+            <select name="lines[__i__][item_id]" class="form-select item-select" required>
+                <option value="">اختر المورد أولاً</option>
+            </select>
+            <div class="item-hint d-none"></div>
         </td>
         <td><input type="number" step="0.001" min="0.001" name="lines[__i__][quantity]" class="form-control qty" value="1" required></td>
         <td><input type="number" step="0.001" min="0" name="lines[__i__][unit_cost]" class="form-control cost" value="0" required></td>
         <td><input type="number" step="0.001" min="0" name="lines[__i__][profit_percent]" class="form-control profit" value="0" required></td>
-        <td><input type="text" class="form-control unit-after" readonly></td>
+        <td><input type="text" class="form-control unit-profit" readonly></td>
+        <td><input type="text" class="form-control line-profit" readonly></td>
         <td><input type="text" class="form-control line-cost" readonly></td>
         <td><input type="text" class="form-control line-after" readonly></td>
         <td><button type="button" class="btn btn-sm btn-outline-danger remove-line">حذف</button></td>
@@ -213,7 +328,9 @@
     const body = document.getElementById('linesBody');
     const tpl = document.getElementById('lineTemplate').innerHTML;
     const existing = @json($existingLines);
-    const supplierPurchasesUrl = @json(url('/suppliers'));
+    const claimAmount = @json($claimAmount);
+    const claimSuppliers = @json($claimSuppliers);
+    window.invoiceItemCatalog = @json($invoiceItemCatalog);
 
     function money(n) { return (Math.round(n * 1000) / 1000).toFixed(3); }
 
@@ -221,8 +338,10 @@
         const qty = parseFloat(row.querySelector('.qty').value) || 0;
         const cost = parseFloat(row.querySelector('.cost').value) || 0;
         const percent = parseFloat(row.querySelector('.profit').value) || 0;
-        const unitAfter = cost * (1 + percent / 100);
-        row.querySelector('.unit-after').value = money(unitAfter);
+        const unitProfit = cost * (percent / 100);
+        const unitAfter = cost + unitProfit;
+        row.querySelector('.unit-profit').value = money(unitProfit);
+        row.querySelector('.line-profit').value = money(qty * unitProfit);
         row.querySelector('.line-cost').value = money(qty * cost);
         row.querySelector('.line-after').value = money(qty * unitAfter);
         recalcTotals();
@@ -237,12 +356,75 @@
         document.getElementById('sumCost').textContent = money(cost);
         document.getElementById('sumAfter').textContent = money(after);
         document.getElementById('sumProfit').textContent = money(after - cost);
+        const bySupplier = {};
+        document.querySelectorAll('.invoice-line').forEach(function (row) {
+            const sid = row.querySelector('.line-supplier')?.value;
+            const lineCost = parseFloat(row.querySelector('.line-cost').value) || 0;
+            if (!sid) return;
+            bySupplier[sid] = (bySupplier[sid] || 0) + lineCost;
+        });
+        document.querySelectorAll('[data-claim-supplier]').forEach(function (cell) {
+            cell.textContent = money(bySupplier[cell.dataset.claimSupplier] || 0);
+        });
+        let overMessages = [];
+        let warnMessages = [];
+        (claimSuppliers || []).forEach(function (sup) {
+            const entered = bySupplier[String(sup.id)] || 0;
+            const row = document.querySelector('[data-supplier-row="' + sup.id + '"]');
+            const over = entered - sup.amount > 0.0005;
+            const matched = Math.abs(entered - sup.amount) <= 0.0005;
+            if (row) {
+                row.classList.toggle('is-unbalanced', !matched);
+                row.classList.toggle('is-balanced', matched);
+                row.classList.remove('table-danger');
+            }
+            if (over) {
+                overMessages.push(sup.name + ': المدخل ' + money(entered) + ' يتجاوز المعتمد ' + money(sup.amount));
+            } else if (Math.abs(entered - sup.amount) > 0.0005) {
+                warnMessages.push(sup.name + ': المدخل ' + money(entered) + ' والمطالبة ' + money(sup.amount));
+            }
+        });
+        if (claimAmount !== null && Math.abs(cost - claimAmount) > 0.0005 && !overMessages.length) {
+            warnMessages.unshift('إجمالي الفاتورة الأصلي (' + money(cost) + ') لا يساوي إجمالي الموردين في المطالبة (' + money(claimAmount) + ').');
+        }
+        const overBox = document.getElementById('claimOverrun');
+        if (overBox) {
+            overBox.classList.toggle('d-none', overMessages.length === 0);
+            if (overMessages.length) {
+                overBox.textContent = 'لا يمكن حفظ الفاتورة حتى يتم التصحيح: ' + overMessages.join(' — ');
+            }
+        }
+        const box = document.getElementById('claimMismatch');
+        if (box) {
+            const showWarn = warnMessages.length > 0 && overMessages.length === 0;
+            box.classList.toggle('d-none', !showWarn);
+            if (showWarn) {
+                box.textContent = 'تنبيه: ' + warnMessages.join(' — ');
+            }
+        }
+        const saveBtn = document.getElementById('saveInvoiceBtn');
+        if (saveBtn) saveBtn.disabled = overMessages.length > 0;
+        window.invoiceHasOverrun = overMessages.length > 0;
+        window.invoiceOverrunText = overMessages.join(' — ');
     }
 
     function bindRow(row) {
         row.querySelectorAll('.qty, .cost, .profit').forEach(function (el) {
             el.addEventListener('input', function () { recalcRow(row); });
         });
+        const supplierSel = row.querySelector('.line-supplier');
+        if (supplierSel) {
+            supplierSel.addEventListener('change', function () {
+                filterItemsForRow(row);
+                recalcTotals();
+            });
+            if (window.jQuery) {
+                jQuery(supplierSel).on('change', function () {
+                    filterItemsForRow(row);
+                    recalcTotals();
+                });
+            }
+        }
         function onItemChange() {
             if (row.dataset.skipAuto === '1') return;
             applyItemDefaults(row);
@@ -256,7 +438,69 @@
             recalcTotals();
         });
         if (window.enhanceSelects) window.enhanceSelects(row);
+        filterItemsForRow(row);
         recalcRow(row);
+    }
+
+    function destroySelect2(el) {
+        if (!window.jQuery) return;
+        const $el = jQuery(el);
+        if ($el.hasClass('select2-hidden-accessible')) {
+            $el.select2('destroy');
+        }
+    }
+
+    function itemLabel(item) {
+        const name = item.name || item.text || '';
+        const cat = item.category_name || '';
+        return cat ? name + ' (' + cat + ')' : name;
+    }
+
+    function makeItemOption(item, selected) {
+        const opt = new Option(itemLabel(item), item.id, false, !!selected);
+        opt.dataset.category = item.category_id || '';
+        opt.dataset.categoryName = item.category_name || '';
+        opt.dataset.profit = item.profit ?? 0;
+        opt.dataset.unit = item.unit || '';
+        if (item.lastCost) opt.dataset.lastCost = item.lastCost;
+        if (item.lastProfit) opt.dataset.lastProfit = item.lastProfit;
+        if (item.lastDate) opt.dataset.lastDate = item.lastDate;
+        if (item.lastInvoice) opt.dataset.lastInvoice = item.lastInvoice;
+        return opt;
+    }
+
+    function filterItemsForRow(row, keepValue) {
+        const supplierSel = row.querySelector('.line-supplier');
+        const itemSel = row.querySelector('.item-select');
+        const hint = row.querySelector('.item-hint');
+        if (!supplierSel || !itemSel) return;
+        const cat = String(supplierSel.options[supplierSel.selectedIndex]?.dataset.category || '');
+        const current = keepValue || itemSel.value;
+        destroySelect2(itemSel);
+        itemSel.innerHTML = '';
+        const placeholder = new Option(supplierSel.value ? (cat ? 'اختر الصنف' : 'لا توجد أصناف لفئة هذا المورد') : 'اختر المورد أولاً', '', false, false);
+        itemSel.append(placeholder);
+        let kept = false;
+        if (cat) {
+            (window.invoiceItemCatalog || []).forEach(function (item) {
+                if (String(item.category_id) !== cat) return;
+                const selected = String(item.id) === String(current);
+                if (selected) kept = true;
+                itemSel.append(makeItemOption(item, selected));
+            });
+        }
+        if (!kept) {
+            itemSel.value = '';
+            if (hint) hint.innerHTML = '';
+        }
+        if (window.enhanceSelects) window.enhanceSelects(itemSel);
+    }
+    window.filterInvoiceItemsForRow = filterItemsForRow;
+
+    function rowSupplierCategory(row) {
+        const supplierSel = row && row.querySelector('.line-supplier');
+        if (!supplierSel) return '';
+        return supplierSel.options[supplierSel.selectedIndex]?.dataset.category || '';
     }
 
     window.addInvoiceLine = function (preset) {
@@ -265,13 +509,17 @@
         const row = body.lastElementChild;
         if (preset) {
             row.dataset.skipAuto = '1';
-            const select = row.querySelector('.item-select');
-            select.value = preset.item_id;
+            if (preset.supplier_id) row.querySelector('.line-supplier').value = preset.supplier_id;
             row.querySelector('.qty').value = preset.quantity;
             row.querySelector('.cost').value = preset.unit_cost;
             row.querySelector('.profit').value = preset.profit_percent;
         }
         bindRow(row);
+        if (preset && preset.item_id) {
+            filterItemsForRow(row, preset.item_id);
+            row.querySelector('.item-select').value = preset.item_id;
+            if (window.jQuery) jQuery(row.querySelector('.item-select')).val(String(preset.item_id)).trigger('change.select2');
+        }
         applyItemHint(row);
         setTimeout(function () { delete row.dataset.skipAuto; }, 0);
         return row;
@@ -295,62 +543,14 @@
     }
 
     function applyItemHint(row) {
-        const select = row.querySelector('.item-select');
-        const opt = select.options[select.selectedIndex];
+        if (!row) return;
         const hint = row.querySelector('.item-hint');
-        if (!opt || !opt.value) {
-            hint.innerHTML = '';
-            return;
-        }
-        if (opt.dataset.lastCost) {
-            hint.innerHTML = '<div class="last-buy">' +
-                '<span class="lb-k">آخر تنزيل</span>' +
-                '<span class="lb-price">' + opt.dataset.lastCost + '</span>' +
-                (opt.dataset.lastDate ? '<span class="lb-meta">' + opt.dataset.lastDate + '</span>' : '') +
-                (opt.dataset.lastInvoice ? '<span class="lb-meta">' + opt.dataset.lastInvoice + '</span>' : '') +
-                '<span class="lb-profit">ربح ' + (opt.dataset.lastProfit || opt.dataset.profit) + '%</span>' +
-                '</div>';
-        } else {
-            hint.innerHTML = '<div class="last-buy-new">صنف جديد — الربح الافتراضي ' + (opt.dataset.profit || 0) + '%</div>';
-        }
-    }
-
-    function loadSupplierPurchases() {
-        const id = document.getElementById('supplierSelect').value;
-        const box = document.getElementById('supplierPurchases');
-        const body = document.getElementById('supplierPurchasesBody');
-        const meta = document.getElementById('supplierPurchasesMeta');
-        if (!id) {
-            box.classList.add('d-none');
-            return;
-        }
-        fetch(supplierPurchasesUrl + '/' + id + '/purchases', { headers: { 'Accept': 'application/json' } })
-            .then(function (r) { return r.json(); })
-            .then(function (data) {
-                body.innerHTML = '';
-                if (!data.items || !data.items.length) {
-                    box.classList.remove('d-none');
-                    meta.textContent = 'لا توجد مشتريات سابقة';
-                    body.innerHTML = '<tr><td colspan="5">لم يُشترَ من هذا المورد بعد</td></tr>';
-                    return;
-                }
-                data.items.forEach(function (item) {
-                    body.insertAdjacentHTML('beforeend',
-                        '<tr><td>' + item.name + '</td><td>' + money(item.qty) + '</td><td>' + money(item.cost) +
-                        '</td><td>' + money(item.after) + '</td><td>' + item.invoices + '</td></tr>');
-                });
-                body.insertAdjacentHTML('beforeend',
-                    '<tr class="fw-bold"><td>الإجمالي</td><td>' + money(data.qty) + '</td><td>' + money(data.cost) +
-                    '</td><td>' + money(data.after) + '</td><td></td></tr>');
-                meta.textContent = data.supplier;
-                box.classList.remove('d-none');
-            });
+        if (hint) hint.innerHTML = '';
     }
 
     function headerReady() {
         const project = document.getElementById('projectSelect');
-        const supplier = document.getElementById('supplierSelect');
-        return !!(project && project.value && supplier && supplier.value);
+        return !!(project && project.value);
     }
 
     function syncLineLock() {
@@ -361,7 +561,7 @@
         if (note) note.classList.toggle('d-none', ready);
         if (table) table.classList.toggle('is-locked', !ready);
         if (addBtn) addBtn.disabled = !ready;
-        document.querySelectorAll('.item-select').forEach(function (sel) {
+        document.querySelectorAll('.item-select, .line-supplier').forEach(function (sel) {
             sel.disabled = !ready;
             if (window.jQuery) jQuery(sel).prop('disabled', !ready);
         });
@@ -370,28 +570,50 @@
         }
     }
 
-    document.getElementById('supplierSelect').addEventListener('change', function () {
-        loadSupplierPurchases();
-        syncLineLock();
-    });
     document.getElementById('projectSelect').addEventListener('change', syncLineLock);
     if (window.jQuery) {
-        jQuery('#supplierSelect').on('change', function () {
-            loadSupplierPurchases();
-            syncLineLock();
-        });
         jQuery('#projectSelect').on('change', syncLineLock);
-        jQuery(document).on('select2:opening', '.item-select', function (e) {
+        jQuery(document).on('select2:opening', '.item-select, .line-supplier', function (e) {
             if (!headerReady()) {
                 e.preventDefault();
-                if (window.toastr) toastr.warning('اختر المشروع والمورد أولاً');
+                if (window.toastr) toastr.warning('اختر المشروع أولاً');
+                return;
+            }
+            if (this.classList.contains('item-select')) {
+                const row = this.closest('.invoice-line');
+                const supplier = row && row.querySelector('.line-supplier');
+                const cat = supplier && supplier.options[supplier.selectedIndex] ? supplier.options[supplier.selectedIndex].dataset.category : '';
+                if (!supplier || !supplier.value) {
+                    e.preventDefault();
+                    if (window.toastr) toastr.warning('اختر المورد أولاً لعرض أصنافه');
+                    return;
+                }
+                if (!cat) {
+                    e.preventDefault();
+                    if (window.toastr) toastr.warning('هذا المورد بلا فئة. حدّد فئته من شاشة الموردين.');
+                }
             }
         });
     }
 
+    body.addEventListener('focusin', function (e) {
+        const row = e.target.closest('.invoice-line');
+        if (row) window.lastInvoiceLine = row;
+    });
+
+    document.getElementById('invoiceForm').addEventListener('click', function (e) {
+        const submitter = e.target.closest('#saveInvoiceBtn, button[type="submit"]');
+        if (!submitter) return;
+        if (window.invoiceHasOverrun) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (window.toastr) toastr.error(window.invoiceOverrunText || 'أصناف أحد الموردين تتجاوز مبلغ المطالبة.');
+        }
+    }, true);
+
     document.getElementById('addLineBtn').addEventListener('click', function () {
         if (!headerReady()) {
-            if (window.toastr) toastr.warning('اختر المشروع والمورد أولاً');
+            if (window.toastr) toastr.warning('اختر المشروع أولاً');
             return;
         }
         addInvoiceLine();
@@ -401,7 +623,6 @@
         existing.forEach(addInvoiceLine);
     }
 
-    loadSupplierPurchases();
     syncLineLock();
 
     window.appendSelectOption = function (select, id, text, extra) {
@@ -413,6 +634,41 @@
         }
         select.append(option);
         $(select).val(id).trigger('change');
+    };
+
+    window.appendSupplierToLines = function (id, text, extra) {
+        extra = extra || {};
+        function makeOpt() {
+            const opt = new Option(text, id, false, false);
+            if (extra.category_id) opt.dataset.category = extra.category_id;
+            return opt;
+        }
+        document.querySelectorAll('.line-supplier').forEach(function (select) {
+            if ([].some.call(select.options, function (o) { return String(o.value) === String(id); })) return;
+            select.append(makeOpt());
+        });
+        const tplEl = document.getElementById('lineTemplate');
+        if (tplEl) {
+            const tmp = document.createElement('tbody');
+            tmp.innerHTML = tplEl.innerHTML;
+            const sel = tmp.querySelector('.line-supplier');
+            if (sel && ![].some.call(sel.options, function (o) { return String(o.value) === String(id); })) {
+                sel.append(makeOpt());
+                tplEl.innerHTML = tmp.innerHTML;
+            }
+        }
+        const lastRow = document.querySelector('#linesBody .invoice-line:last-child');
+        const last = lastRow ? lastRow.querySelector('.line-supplier') : null;
+        if (last) {
+            last.value = id;
+            if (window.jQuery) jQuery(last).val(id).trigger('change');
+            filterItemsForRow(lastRow);
+        }
+    };
+
+    window.invoiceSupplierCategory = function () {
+        const row = window.lastInvoiceLine || document.querySelector('#linesBody .invoice-line:last-child');
+        return rowSupplierCategory(row);
     };
 })();
 </script>

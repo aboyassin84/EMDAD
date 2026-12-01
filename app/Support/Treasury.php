@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Models\GeneralExpense;
 use App\Models\PurchaseInvoice;
 use App\Models\TreasuryDeposit;
+use Illuminate\Support\Carbon;
+
 class Treasury
 {
     public static function depositsTotal(): float
@@ -43,48 +45,78 @@ class Treasury
 
         $rows = collect();
 
-        foreach (TreasuryDeposit::query()->orderBy('deposit_date')->orderBy('id')->get() as $deposit) {
-            $rows->push((object) [
-                'date' => $deposit->deposit_date,
-                'sort' => $deposit->deposit_date->format('Y-m-d').'-I-'.str_pad((string) $deposit->id, 8, '0', STR_PAD_LEFT),
-                'direction' => 'in',
-                'type_label' => 'وارد',
-                'source' => 'إيداع',
-                'number' => $deposit->number,
-                'description' => $deposit->description ?: 'إيداع في الخزينة',
-                'in' => Money::round($deposit->amount),
-                'out' => 0.0,
-            ]);
+        foreach (TreasuryDeposit::query()->with(['claim.project', 'claim.purchaseInvoice'])->orderBy('deposit_date')->orderBy('id')->get() as $deposit) {
+            $claim = $deposit->claim;
+            $date = $deposit->deposit_date;
+            $project = $claim?->project?->name ?? '—';
+            $amount = (float) ($claim?->received_amount ?: $deposit->amount);
+            $source = $claim ? 'مطالبة '.$claim->typeLabel() : 'إيداع خزينة';
+            $number = $claim?->number ?: $deposit->number;
+
+            $pair = str_pad((string) $deposit->id, 8, '0', STR_PAD_LEFT);
+
+            if (! $claim) {
+                $rows->push(self::row($date, $pair.'-1', 'in', 'وارد', $source, $number, $deposit->description ?: 'إضافة مبلغ للخزينة', $amount, 0, $project));
+                continue;
+            }
+
+            $inDesc = 'وارد مطالبة '.$claim->number.' — '.$project;
+            if ($claim->isFunding()) {
+                $inDesc = 'وارد تمويل '.$claim->number.' — '.$project;
+            }
+
+            $rows->push(self::row($date, $pair.'-1', 'in', 'وارد', $source, $number, $inDesc, $amount, 0, $project));
+
+            $hasOut = ($claim->isSuppliers() && $claim->purchaseInvoice) || (! $claim->isSuppliers() && ! $claim->isFunding());
+            if ($hasOut) {
+                $outDesc = $claim->isSuppliers()
+                    ? 'صرف مطالبة موردين '.$claim->number.' — '.$project
+                    : 'صرف مطالبة '.$claim->number.' — '.$project;
+                $rows->push(self::row($date, $pair.'-2', 'out', 'صادر', $source, $number, $outDesc, 0, $amount, $project));
+            }
         }
 
-        foreach (PurchaseInvoice::query()->with('supplier')->where('payment_status', 'paid')->orderBy('id')->get() as $invoice) {
+        foreach (PurchaseInvoice::query()
+            ->with(['project', 'supplier', 'items.supplier'])
+            ->where('payment_status', 'paid')
+            ->whereNull('financial_claim_id')
+            ->whereDoesntHave('claimInvoices')
+            ->orderBy('id')
+            ->get() as $invoice) {
             $date = $invoice->paid_at?->copy() ?? $invoice->invoice_date;
-            $rows->push((object) [
-                'date' => $date,
-                'sort' => $date->format('Y-m-d').'-O-'.str_pad((string) $invoice->id, 8, '0', STR_PAD_LEFT),
-                'direction' => 'out',
-                'type_label' => 'صادر',
-                'source' => 'فاتورة',
-                'number' => $invoice->number,
-                'description' => 'سداد فاتورة '.$invoice->number.($invoice->supplier ? ' — '.$invoice->supplier->name : ''),
-                'in' => 0.0,
-                'out' => Money::round($invoice->total_cost),
-            ]);
+            $project = $invoice->project->name ?? '—';
+            $rows->push(self::row(
+                $date,
+                'Z'.str_pad((string) $invoice->id, 8, '0', STR_PAD_LEFT).'-2',
+                'out',
+                'صادر',
+                'فاتورة',
+                $invoice->number,
+                'سداد فاتورة '.$invoice->number.($invoice->suppliersLabel() !== '—' ? ' — '.$invoice->suppliersLabel() : ''),
+                0,
+                (float) $invoice->total_cost,
+                $project
+            ));
         }
 
-        foreach (GeneralExpense::query()->where('payment_status', 'paid')->orderBy('id')->get() as $expense) {
+        foreach (GeneralExpense::query()
+            ->where('payment_status', 'paid')
+            ->whereDoesntHave('claimExpenses')
+            ->orderBy('id')
+            ->get() as $expense) {
             $date = $expense->paid_at?->copy() ?? $expense->expense_date;
-            $rows->push((object) [
-                'date' => $date,
-                'sort' => $date->format('Y-m-d').'-O-'.str_pad((string) $expense->id, 8, '0', STR_PAD_LEFT),
-                'direction' => 'out',
-                'type_label' => 'صادر',
-                'source' => 'مصروف',
-                'number' => $expense->number,
-                'description' => 'صرف مصروف: '.$expense->title,
-                'in' => 0.0,
-                'out' => Money::round($expense->amount),
-            ]);
+            $rows->push(self::row(
+                $date,
+                'Z'.str_pad((string) $expense->id, 8, '0', STR_PAD_LEFT).'-2',
+                'out',
+                'صادر',
+                'مصروف مباشر',
+                $expense->number,
+                'صرف مصروف مباشر: '.$expense->title,
+                0,
+                (float) $expense->amount,
+                '—'
+            ));
         }
 
         $ordered = $rows->sortBy('sort')->values();
@@ -117,6 +149,24 @@ class Treasury
             'inTotal' => Money::round($period->sum('in')),
             'outTotal' => Money::round($period->sum('out')),
             'closing' => $period->isEmpty() ? $opening : (float) $period->last()->balance,
+        ];
+    }
+
+    private static function row($date, string $seq, string $direction, string $typeLabel, string $source, string $number, string $description, float $in, float $out, string $project): object
+    {
+        $day = $date instanceof Carbon ? $date->format('Y-m-d') : (string) $date;
+
+        return (object) [
+            'date' => $date instanceof Carbon ? $date : Carbon::parse($date),
+            'sort' => $day.'-'.$seq,
+            'direction' => $direction,
+            'type_label' => $typeLabel,
+            'source' => $source,
+            'number' => $number,
+            'description' => $description,
+            'project' => $project,
+            'in' => Money::round($in),
+            'out' => Money::round($out),
         ];
     }
 }

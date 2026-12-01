@@ -25,7 +25,7 @@ $(document).ready(function () {
         const scope = root && root.jquery ? root : $(root || document);
         scope.find('select').addBack('select').each(function () {
             const $el = $(this);
-            if ($el.hasClass('select2-hidden-accessible') || $el.is('[data-no-search]')) {
+            if ($el.hasClass('select2-hidden-accessible') || $el.is('[data-no-search]') || $el.hasClass('js-tom-select')) {
                 return;
             }
             if ($el.closest('.dataTables_length, .select2-container, .swal2-container, .swal2-popup').length) {
@@ -54,6 +54,31 @@ $(document).ready(function () {
     };
 
     window.enhanceSelects(document);
+
+    window.initTomSelects = function (root) {
+        const scope = root && root.querySelectorAll ? root : document;
+        scope.querySelectorAll('select.js-tom-select').forEach(function (el) {
+            if (el.tomselect) {
+                return;
+            }
+            new TomSelect(el, {
+                plugins: ['remove_button'],
+                persist: false,
+                create: false,
+                maxItems: el.hasAttribute('multiple') ? null : 1,
+                placeholder: el.getAttribute('placeholder') || 'اختر...',
+                render: {
+                    no_results: function () {
+                        return '<div class="no-results">لا توجد نتائج</div>';
+                    }
+                }
+            });
+        });
+    };
+
+    if (window.TomSelect) {
+        window.initTomSelects(document);
+    }
 
     const selectObserver = new MutationObserver(function (mutations) {
         mutations.forEach(function (mutation) {
@@ -250,6 +275,7 @@ $(document).ready(function () {
 
         // دمج الإعدادات
         const settings = $.extend(true, {}, defaultSettings, {
+            "autoWidth": false,
             "buttons": buttonsConfig,
             "drawCallback": function (settings) {
                 const api = this.api();

@@ -26,6 +26,33 @@
     </div>
     @include('partials.alerts')
 
+    @if (($followUps ?? collect())->isNotEmpty())
+        <div class="dash-tasks">
+            <div class="dash-tasks-head">
+                <span><i class="fas fa-list-check me-1"></i> يحتاج إجراء ({{ $followUps->count() }} مطالبة)</span>
+                <a href="{{ route('claims.index') }}" class="text-warning text-decoration-none small">كل المطالبات</a>
+            </div>
+            @foreach ($followUps as $row)
+                <div class="dash-task">
+                    <div>
+                        <a href="{{ route('claims.show', $row->claim) }}" class="fw-bold">{{ $row->claim->number }}</a>
+                        @if ($row->claim->project) — {{ $row->claim->project->name }} @endif
+                        — @money($row->claim->total_cost)
+                        <div class="issues">{{ implode('، ', $row->issues) }}</div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-sm btn-outline-dark" href="{{ route('claims.documents', $row->claim) }}">المستندات</a>
+                        @can('إضافة')
+                            @if ($row->claim->isSuppliers() && $row->claim->isSettled() && ! $row->claim->purchaseInvoice)
+                                <a class="btn btn-sm btn-primary" href="{{ route('invoices.create', ['claim' => $row->claim->id]) }}">فاتورة</a>
+                            @endif
+                        @endcan
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     <div class="row g-3 mb-4">
         <div class="col-xl-4 col-md-6">
             <div class="card kpi-card kpi-navy h-100">
@@ -113,7 +140,7 @@
                                     </td>
                                     <td>{{ $invoice->invoice_date->format('Y-m-d') }}</td>
                                     <td>{{ $invoice->project->name ?? '—' }}</td>
-                                    <td>{{ $invoice->supplier->name ?? '—' }}</td>
+                                    <td>{{ $invoice->suppliersLabel() }}</td>
                                     <td>@money($invoice->total_cost)</td>
                                     <td>
                                         @if ($invoice->isPaid())
@@ -149,7 +176,7 @@
                                 <tr>
                                     <td>{{ $loop->iteration }}</td>
                                     <td><a href="{{ route('invoices.show', $invoice) }}">{{ $invoice->number }}</a></td>
-                                    <td>{{ $invoice->supplier->name ?? '—' }}</td>
+                                    <td>{{ $invoice->suppliersLabel() }}</td>
                                     <td>@money($invoice->total_cost)</td>
                                 </tr>
                             @empty

@@ -5,8 +5,23 @@
             <div class="modal-body">
                 <label class="form-label">الاسم</label>
                 <input class="form-control mb-2" id="qsName">
+                <label class="form-label">الفئة</label>
+                <select class="form-select mb-2" id="qsCategory">
+                    <option value="">اختر الفئة</option>
+                    @foreach ($categories ?? [] as $category)
+                        <option value="{{ $category->id }}">{{ $category->name }}</option>
+                    @endforeach
+                </select>
+                <label class="form-label">الاسم الثلاثي للمستفيد</label>
+                <input class="form-control mb-2" id="qsBeneficiary">
                 <label class="form-label">الهاتف</label>
-                <input class="form-control" id="qsPhone">
+                <input class="form-control mb-2" id="qsPhone">
+                <label class="form-label">المصرف</label>
+                <input class="form-control mb-2" id="qsBank">
+                <label class="form-label">رقم الحساب</label>
+                <input class="form-control mb-2" id="qsAccount">
+                <label class="form-label">عن طريق مين</label>
+                <input class="form-control" id="qsReferred" placeholder="مثال: مدير المبيعات / الموارد البشرية">
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary" id="qsSave">حفظ</button>
@@ -35,7 +50,9 @@
                 <label class="form-label">الوحدة</label>
                 <input class="form-control mb-2" id="qiUnit" value="قطعة">
                 <label class="form-label">نسبة الربح الافتراضية %</label>
-                <input type="number" step="0.001" min="0" class="form-control" id="qiProfit" value="0">
+                <input type="number" step="0.001" min="0" class="form-control mb-2" id="qiProfit" value="0">
+                <label class="form-label">سعر الشراء</label>
+                <input type="number" step="0.001" min="0" class="form-control" id="qiCost" placeholder="يُملأ في سطر الفاتورة">
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary" id="qiSave">حفظ</button>
@@ -70,11 +87,32 @@ document.addEventListener('DOMContentLoaded', function () {
     $('#qsSave').on('click', function () {
         emdadConfirm({ title: 'تأكيد حفظ المورد' }).then(function (r) {
             if (!r.isConfirmed) return;
-            $.post('{{ route('quick.suppliers') }}', { name: $('#qsName').val(), phone: $('#qsPhone').val() })
+            $.post('{{ route('quick.suppliers') }}', {
+                name: $('#qsName').val(),
+                category_id: $('#qsCategory').val(),
+                beneficiary_name: $('#qsBeneficiary').val(),
+                phone: $('#qsPhone').val(),
+                bank_name: $('#qsBank').val(),
+                account_number: $('#qsAccount').val(),
+                referred_by: $('#qsReferred').val()
+            })
                 .done(function (res) {
-                    appendSelectOption(document.getElementById('supplierSelect'), res.id, res.text);
+                    if (window.appendSupplierToLines) {
+                        window.appendSupplierToLines(res.id, res.text, { category_id: res.category_id });
+                    } else if (typeof appendSelectOption === 'function' && document.getElementById('supplierSelect')) {
+                        appendSelectOption(document.getElementById('supplierSelect'), res.id, res.text);
+                    }
+                    document.querySelectorAll('.claim-supplier').forEach(function (select) {
+                        if ([].some.call(select.options, function (o) { return String(o.value) === String(res.id); })) return;
+                        const opt = new Option(res.text, res.id, false, false);
+                        opt.dataset.bank = res.bank_name || '';
+                        opt.dataset.account = res.account_number || '';
+                        opt.dataset.beneficiary = res.beneficiary_name || '';
+                        select.append(opt);
+                    });
                     bootstrap.Modal.getInstance(document.getElementById('quickSupplierModal')).hide();
-                    $('#qsName,#qsPhone').val('');
+                    $('#qsName,#qsBeneficiary,#qsPhone,#qsBank,#qsAccount,#qsReferred').val('');
+                    $('#qsCategory').val('');
                     toastr.success(res.message);
                 }).fail(fail);
         });
@@ -100,24 +138,70 @@ document.addEventListener('DOMContentLoaded', function () {
                 name: $('#qiName').val(),
                 category_id: $('#qiCategory').val(),
                 unit: $('#qiUnit').val(),
-                default_profit_percent: $('#qiProfit').val()
+                default_profit_percent: $('#qiProfit').val(),
+                purchase_price: $('#qiCost').val()
             }).done(function (res) {
-                document.querySelectorAll('.item-select').forEach(function (select) {
-                    const option = new Option(res.text, res.id, false, false);
-                    option.dataset.profit = res.default_profit_percent;
-                    option.dataset.unit = res.unit;
-                    select.append(option);
+                window.invoiceItemCatalog = window.invoiceItemCatalog || [];
+                window.invoiceItemCatalog.push({
+                    id: res.id,
+                    name: res.text,
+                    category_name: res.category_name || '',
+                    text: res.category_name ? res.text + ' (' + res.category_name + ')' : res.text,
+                    category_id: res.category_id,
+                    profit: res.default_profit_percent,
+                    unit: res.unit,
+                    lastCost: res.purchase_price != null ? res.purchase_price : '',
+                    lastProfit: '',
+                    lastDate: '',
+                    lastInvoice: ''
                 });
-                const last = document.querySelector('#linesBody .invoice-line:last-child .item-select');
+                const lastRow = document.querySelector('#linesBody .invoice-line:last-child');
+                document.querySelectorAll('#linesBody .invoice-line').forEach(function (row) {
+                    if (window.filterInvoiceItemsForRow) {
+                        window.filterInvoiceItemsForRow(row, row === lastRow ? res.id : row.querySelector('.item-select')?.value);
+                    }
+                });
+                const last = lastRow ? lastRow.querySelector('.item-select') : null;
                 if (last) {
+                    lastRow.dataset.skipAuto = '1';
                     last.value = res.id;
-                    $(last).val(res.id).trigger('change');
+                    $(last).val(String(res.id)).trigger('change');
+                    if (res.purchase_price != null && lastRow.querySelector('.cost')) {
+                        lastRow.querySelector('.cost').value = res.purchase_price;
+                        lastRow.querySelector('.profit').value = res.default_profit_percent || 0;
+                        lastRow.querySelector('.qty, .cost, .profit').dispatchEvent(new Event('input'));
+                    }
+                    setTimeout(function () { delete lastRow.dataset.skipAuto; }, 0);
                 }
                 bootstrap.Modal.getInstance(document.getElementById('quickItemModal')).hide();
-                $('#qiName').val('');
+                $('#qiName,#qiCost').val('');
                 toastr.success(res.message);
             }).fail(fail);
         });
     });
+
+    const itemModal = document.getElementById('quickItemModal');
+    if (itemModal) {
+        itemModal.addEventListener('show.bs.modal', function () {
+            const cat = window.invoiceSupplierCategory ? window.invoiceSupplierCategory() : '';
+            const catSel = document.getElementById('qiCategory');
+            if (!catSel) return;
+            if (cat) {
+                catSel.value = cat;
+                catSel.disabled = true;
+                if (window.jQuery) jQuery(catSel).val(cat).trigger('change').prop('disabled', true);
+            } else {
+                catSel.disabled = false;
+                if (window.jQuery) jQuery(catSel).prop('disabled', false);
+            }
+        });
+        itemModal.addEventListener('hidden.bs.modal', function () {
+            const catSel = document.getElementById('qiCategory');
+            if (catSel) {
+                catSel.disabled = false;
+                if (window.jQuery) jQuery(catSel).prop('disabled', false);
+            }
+        });
+    }
 });
 </script>

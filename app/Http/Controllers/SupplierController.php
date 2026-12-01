@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
 use App\Models\PurchaseInvoiceItem;
 use App\Models\Supplier;
 use Illuminate\Http\JsonResponse;
@@ -13,9 +14,10 @@ class SupplierController extends Controller
 {
     public function index(): View
     {
-        $suppliers = Supplier::withCount('invoices')->latest()->get();
+        $suppliers = Supplier::with(['category', 'creator'])->withCount(['invoices', 'invoiceItems', 'returns'])->latest()->get();
+        $categories = Category::orderBy('name')->get();
 
-        return view('suppliers', compact('suppliers'));
+        return view('suppliers', compact('suppliers', 'categories'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -37,7 +39,10 @@ class SupplierController extends Controller
     public function purchases(Supplier $supplier): JsonResponse
     {
         $lines = PurchaseInvoiceItem::query()
-            ->whereHas('invoice', fn ($query) => $query->where('supplier_id', $supplier->id))
+            ->where(function ($query) use ($supplier) {
+                $query->where('supplier_id', $supplier->id)
+                    ->orWhereHas('invoice', fn ($invoice) => $invoice->where('supplier_id', $supplier->id));
+            })
             ->with('item')
             ->get();
 
@@ -65,8 +70,8 @@ class SupplierController extends Controller
 
     public function destroy(Supplier $supplier): RedirectResponse
     {
-        if ($supplier->invoices()->exists()) {
-            return back()->with('error', 'لا يمكن حذف مورد مرتبط بفواتير.');
+        if ($supplier->invoices()->exists() || $supplier->invoiceItems()->exists() || $supplier->claimLines()->exists()) {
+            return back()->with('error', 'لا يمكن حذف مورد مرتبط بفواتير أو مطالبات.');
         }
 
         $supplier->delete();
@@ -78,11 +83,17 @@ class SupplierController extends Controller
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:255', 'unique:suppliers,name'.($ignore ? ','.$ignore : '')],
+            'category_id' => ['required', 'exists:categories,id'],
+            'beneficiary_name' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
+            'bank_name' => ['nullable', 'string', 'max:255'],
+            'account_number' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string'],
+            'referred_by' => ['nullable', 'string', 'max:255'],
         ], [
             'name.required' => 'اسم المورد مطلوب.',
             'name.unique' => 'اسم المورد مستخدم بالفعل.',
+            'category_id.required' => 'فئة المورد مطلوبة.',
         ]);
     }
 }

@@ -3,10 +3,10 @@
 
 @section('content')
 @php
-    $allowed = ['invoices', 'funding', 'expenses'];
+    $allowed = ['suppliers', 'funding'];
     $type = old('type', request('type'));
     if (! in_array($type, $allowed, true)) {
-        $type = $invoices->isEmpty() ? 'funding' : 'invoices';
+        $type = 'suppliers';
     }
 @endphp
 <div class="container-fluid page-pad">
@@ -23,12 +23,12 @@
             <div class="p-3">
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label class="claim-type-card type-invoices {{ $type === 'invoices' ? 'active' : '' }}">
-                            <input type="radio" name="type" value="invoices" class="form-check-input" @checked($type === 'invoices')>
-                            <span class="type-ico"><i class="fas fa-file-invoice"></i></span>
+                        <label class="claim-type-card type-invoices {{ $type === 'suppliers' ? 'active' : '' }}">
+                            <input type="radio" name="type" value="suppliers" class="form-check-input" @checked($type === 'suppliers')>
+                            <span class="type-ico"><i class="fas fa-truck"></i></span>
                             <div>
-                                <strong>مطالبة فواتير</strong>
-                                <div class="small text-muted">تسديد فواتير شراء بالقيمة الأصلية</div>
+                                <strong>مطالبة موردين</strong>
+                                <div class="small text-muted">تحصيل أسعار معتمدة لموردين متعددين ثم الشراء</div>
                             </div>
                         </label>
                     </div>
@@ -43,14 +43,13 @@
                         </label>
                     </div>
                     <div class="col-md-4">
-                        <label class="claim-type-card type-expenses {{ $type === 'expenses' ? 'active' : '' }}">
-                            <input type="radio" name="type" value="expenses" class="form-check-input" @checked($type === 'expenses')>
+                        <a href="{{ route('expenses.index') }}" class="claim-type-card type-expenses text-decoration-none">
                             <span class="type-ico"><i class="fas fa-receipt"></i></span>
                             <div>
-                                <strong>مطالبة مصروفات</strong>
-                                <div class="small text-muted">مطالبة بمصروفات عامة مسجّلة</div>
+                                <strong>مصروف مباشر</strong>
+                                <div class="small text-muted">يُصرف من الخزينة الآن، أو يُحفظ ليُضاف لمطالبة موردين جديدة</div>
                             </div>
-                        </label>
+                        </a>
                     </div>
                 </div>
             </div>
@@ -61,107 +60,114 @@
                 <label class="form-label">تاريخ المطالبة</label>
                 <input type="date" name="claim_date" class="form-control" value="{{ old('claim_date', now()->toDateString()) }}" required>
             </div>
-            <div class="col-md-9">
+            <div class="col-md-4" id="projectField">
+                <label class="form-label">المشروع</label>
+                <select name="project_id" class="form-select" id="claimProject">
+                    <option value="">اختر المشروع</option>
+                    @foreach ($projects as $project)
+                        <option value="{{ $project->id }}" @selected(old('project_id') == $project->id)>{{ $project->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-5">
                 <label class="form-label">ملاحظات</label>
                 <input type="text" name="notes" class="form-control" value="{{ old('notes') }}" placeholder="صيغة اختيارية تُطبع مع المطالبة">
             </div>
         </div>
 
-        <div id="invoicesPane">
-            @if ($invoices->isEmpty())
-                <div class="alert alert-info">لا توجد فواتير غير مسددة متاحة لمطالبة الفواتير. يمكنك إصدار مطالبة تمويل لإيداع رصيد.</div>
-            @else
-                <div class="emdad-panel mb-3">
-                    <div class="emdad-panel-head">اختيار الفواتير المشمولة في المطالبة</div>
-                    <div class="table-responsive">
-                        <table class="table table-bordered text-center">
-                            <thead class="table-dark">
-                                <tr>
-                                    <th></th>
-                                    <th>الرقم</th>
-                                    <th>التاريخ</th>
-                                    <th>المشروع</th>
-                                    <th>المورد</th>
-                                    <th>الإجمالي الأصلي</th>
-                                    <th>قيمة الربح</th>
-                                    <th>بعد الربح</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($invoices as $invoice)
-                                    <tr>
-                                        <td>
-                                            <input type="checkbox" class="form-check-input claim-inv" name="invoice_ids[]" value="{{ $invoice->id }}"
-                                                   data-cost="{{ $invoice->total_cost }}" data-profit="{{ $invoice->total_profit }}" data-after="{{ $invoice->total_after_profit }}"
-                                                   @checked(in_array($invoice->id, old('invoice_ids', [])))>
-                                        </td>
-                                        <td>{{ $invoice->number }}</td>
-                                        <td>{{ $invoice->invoice_date->format('Y-m-d') }}</td>
-                                        <td>{{ $invoice->project->name ?? '—' }}</td>
-                                        <td>{{ $invoice->supplier->name ?? '—' }}</td>
-                                        <td>@money($invoice->total_cost)</td>
-                                        <td>@money($invoice->total_profit)</td>
-                                        <td>@money($invoice->total_after_profit)</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
+        <div id="suppliersPane">
+            <div class="alert alert-dark">
+                حدّد المشروع ثم كل مورد بإجمالي المبلغ المعتمد له. الأصناف تُدخل لاحقاً في فاتورة المطالبة، ويمكن إدخال أكثر من صنف لنفس المورد.
+            </div>
+            <div class="emdad-panel mb-3">
+                <div class="emdad-panel-head d-flex justify-content-between align-items-center">
+                    <span>موردو المطالبة</span>
+                    <button type="button" class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#claimSupplierModal">مورد جديد</button>
                 </div>
+                <div class="table-responsive">
+                    <table class="table table-bordered text-center align-middle mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th style="min-width:220px">المورد</th>
+                                <th>المصرف</th>
+                                <th>رقم الحساب</th>
+                                <th>اسم المستفيد</th>
+                                <th>البيان</th>
+                                <th style="min-width:140px">السعر المعتمد</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="claimSuppliersBody"></tbody>
+                    </table>
+                </div>
+                <div class="p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-success" id="addClaimSupplier">إضافة مورد</button>
+                        <button type="button" class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#claimExpenseModal">إضافة مصروف</button>
+                    </div>
+                    <div class="fw-bold">إجمالي المطالبة: <span id="cCost">0.000</span></div>
+                </div>
+            </div>
 
-                <div class="row g-3 mb-3">
-                    <div class="col-md-5">
-                        <div class="claim-amount-card">
-                            <div class="label">قيمة المطالبة المالية</div>
-                            <div class="value" id="cCost">0.000</div>
-                            <div>الإجمالي الأصلي لـ <strong id="cCount">0</strong> فاتورة</div>
+            <div class="emdad-panel mb-3">
+                <div class="emdad-panel-head">مصروفات تُضاف مع هذه المطالبة</div>
+                <div class="table-responsive">
+                    <table class="table table-bordered text-center align-middle mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>البيان</th>
+                                <th style="min-width:140px">المبلغ</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="claimExpensesBody"></tbody>
+                    </table>
+                </div>
+                @if ($expenses->isNotEmpty())
+                    <div class="p-3">
+                        <div class="small text-muted mb-2">مصروفات محفوظة وغير مصروفة — أضفها لمطالبة جديدة فقط:</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            @foreach ($expenses->where('payment_status', 'unpaid') as $expense)
+                                <button type="button" class="btn btn-sm btn-outline-secondary add-saved-expense"
+                                        data-id="{{ $expense->id }}" data-title="{{ $expense->title }}" data-amount="{{ $expense->amount }}">
+                                    {{ $expense->number }} — {{ $expense->title }} (@money($expense->amount))
+                                </button>
+                            @endforeach
                         </div>
                     </div>
-                    <div class="col-md-3"><div class="p-3 rounded text-center h-100" style="background:#fff8e8;border:1px solid #ead9a6">إجمالي الأرباح<br><strong id="cProfit" class="fs-4">0.000</strong></div></div>
-                    <div class="col-md-4"><div class="p-3 rounded text-white text-center h-100" style="background:#1a2029">بعد الربح (للعلم)<br><strong id="cAfter" class="fs-4">0.000</strong></div></div>
-                </div>
-            @endif
+                @endif
+            </div>
         </div>
 
-        <div id="expensesPane" class="d-none">
-            @if ($expenses->isEmpty())
-                <div class="alert alert-info">لا توجد مصروفات متاحة للمطالبة. سجّلها أولاً من صفحة المصروفات العامة.</div>
-            @else
-                <div class="emdad-panel mb-3">
-                    <div class="emdad-panel-head">اختيار المصروفات</div>
-                    <div class="table-responsive">
-                        <table class="table table-bordered text-center">
-                            <thead class="table-dark">
-                                <tr>
-                                    <th></th>
-                                    <th>الرقم</th>
-                                    <th>التاريخ</th>
-                                    <th>البيان</th>
-                                    <th>المبلغ</th>
-                                    <th>الصرف</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($expenses as $expense)
-                                    <tr>
-                                        <td>
-                                            <input type="checkbox" class="form-check-input claim-exp" name="expense_ids[]" value="{{ $expense->id }}"
-                                                   data-amount="{{ $expense->amount }}" @checked(in_array($expense->id, old('expense_ids', [])))>
-                                        </td>
-                                        <td>{{ $expense->number }}</td>
-                                        <td>{{ $expense->expense_date->format('Y-m-d') }}</td>
-                                        <td>{{ $expense->title }}</td>
-                                        <td>@money($expense->amount)</td>
-                                        <td>{{ $expense->isPaid() ? 'مصروف' : 'غير مصروف' }}</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="p-3">إجمالي المصروفات المختارة: <strong id="eCost">0.000</strong></div>
-                </div>
-            @endif
-        </div>
+        <template id="claimExpenseTpl">
+            <tr class="claim-exp-row">
+                <td>
+                    <input type="hidden" name="expense_lines[__i__][id]" value="">
+                    <input type="text" name="expense_lines[__i__][title]" class="form-control" placeholder="بيان المصروف" required>
+                </td>
+                <td><input type="number" step="0.001" min="0.001" name="expense_lines[__i__][amount]" class="form-control claim-exp-amt" required></td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger ce-remove">حذف</button></td>
+            </tr>
+        </template>
+
+        <template id="claimSupplierTpl">
+            <tr class="claim-sup-row">
+                <td>
+                    <select name="supplier_lines[__i__][supplier_id]" class="form-select claim-supplier" required>
+                        <option value="">اختر المورد</option>
+                        @foreach ($suppliers as $supplier)
+                            <option value="{{ $supplier->id }}" data-bank="{{ $supplier->bank_name }}" data-account="{{ $supplier->account_number }}" data-beneficiary="{{ $supplier->beneficiary_name }}" data-credit="{{ $supplier->creditBalance() }}">{{ $supplier->name }}{{ $supplier->creditBalance() > 0 ? ' (رصيد '.$supplier->creditBalance().')' : '' }}</option>
+                        @endforeach
+                    </select>
+                </td>
+                <td class="cs-bank text-muted">—</td>
+                <td class="cs-account text-muted">—</td>
+                <td class="cs-beneficiary text-muted">—</td>
+                <td><input type="text" name="supplier_lines[__i__][description]" class="form-control" placeholder="عرض / أصناف"></td>
+                <td><input type="number" step="0.001" min="0.001" name="supplier_lines[__i__][amount]" class="form-control claim-amt" required></td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger cs-remove">حذف</button></td>
+            </tr>
+        </template>
 
         <div id="fundingPane" class="d-none">
             <div class="emdad-panel mb-3">
@@ -183,7 +189,7 @@
         </div>
 
         <div class="mb-3">
-            <label class="form-label">صور المطالبة / التحويل البنكي</label>
+            <label class="form-label">المطالبة الأصلية / صور التحويل</label>
             <input type="file" name="attachments[]" class="form-control" multiple accept="image/*,.pdf">
         </div>
         <div class="form-check mb-3">
@@ -198,50 +204,188 @@
         <button class="btn btn-primary w-100 py-2">إصدار المطالبة</button>
     </form>
 </div>
+
+<div class="modal fade" id="claimSupplierModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">إضافة مورد</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <label class="form-label">الاسم</label>
+                <input class="form-control mb-2" id="csName">
+                <label class="form-label">الفئة</label>
+                <select class="form-select mb-2" id="csCategory">
+                    <option value="">اختر الفئة</option>
+                    @foreach ($categories as $category)
+                        <option value="{{ $category->id }}">{{ $category->name }}</option>
+                    @endforeach
+                </select>
+                <label class="form-label">الاسم الثلاثي للمستفيد</label>
+                <input class="form-control mb-2" id="csBeneficiary">
+                <label class="form-label">الهاتف</label>
+                <input class="form-control mb-2" id="csPhone">
+                <label class="form-label">المصرف</label>
+                <input class="form-control mb-2" id="csBank">
+                <label class="form-label">رقم الحساب</label>
+                <input class="form-control mb-2" id="csAccount">
+                <label class="form-label">عن طريق مين</label>
+                <input class="form-control" id="csReferred" placeholder="مثال: مدير المبيعات / الموارد البشرية">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" id="csSave">حفظ</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="claimExpenseModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title">إضافة مصروف لهذه المطالبة</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <label class="form-label">بيان المصروف</label>
+                <input class="form-control mb-2" id="ceTitle" placeholder="مثال: نقل / أجور">
+                <label class="form-label">المبلغ</label>
+                <input type="number" step="0.001" min="0.001" class="form-control" id="ceAmount">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" id="ceSave">إضافة للمطالبة</button>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
 <script>
 function money(n){ return (Math.round(n*1000)/1000).toFixed(3); }
-function sumClaims(){
-    let c=0,p=0,a=0,n=0;
-    document.querySelectorAll('.claim-inv:checked').forEach(function(el){
-        c += parseFloat(el.dataset.cost)||0;
-        p += parseFloat(el.dataset.profit)||0;
-        a += parseFloat(el.dataset.after)||0;
-        n++;
-    });
-    const costEl = document.getElementById('cCost');
-    if (!costEl) return;
-    costEl.textContent = money(c);
-    document.getElementById('cProfit').textContent = money(p);
-    document.getElementById('cAfter').textContent = money(a);
-    document.getElementById('cCount').textContent = n;
-}
-function sumExpenses(){
+function sumSuppliers(){
     let t=0;
-    document.querySelectorAll('.claim-exp:checked').forEach(function(el){ t += parseFloat(el.dataset.amount)||0; });
-    const el = document.getElementById('eCost');
+    document.querySelectorAll('.claim-amt').forEach(function(el){ t += parseFloat(el.value)||0; });
+    document.querySelectorAll('.claim-exp-amt').forEach(function(el){ t += parseFloat(el.value)||0; });
+    const el = document.getElementById('cCost');
     if (el) el.textContent = money(t);
 }
 function toggleClaimType(){
-    const type = document.querySelector('input[name="type"]:checked')?.value || 'invoices';
-    document.getElementById('invoicesPane').classList.toggle('d-none', type !== 'invoices');
+    const type = document.querySelector('input[name="type"]:checked')?.value || 'suppliers';
+    document.getElementById('suppliersPane').classList.toggle('d-none', type !== 'suppliers');
     document.getElementById('fundingPane').classList.toggle('d-none', type !== 'funding');
-    document.getElementById('expensesPane').classList.toggle('d-none', type !== 'expenses');
+    const project = document.getElementById('claimProject');
+    const projectWrap = document.getElementById('projectField');
+                if (project) project.required = type === 'suppliers';
+    if (projectWrap) projectWrap.classList.toggle('d-none', type !== 'suppliers');
     document.getElementById('settleNowLabel').textContent = 'تسجيل الاستلام الآن وإيداع المبلغ الفعلي في الخزينة';
     document.querySelectorAll('.claim-type-card').forEach(function (card) {
         card.classList.toggle('active', card.querySelector('input').checked);
     });
 }
+(function(){
+    let idx = 0;
+    const body = document.getElementById('claimSuppliersBody');
+    const tpl = document.getElementById('claimSupplierTpl').innerHTML;
+    const existing = @json(old('supplier_lines', []));
+    function bindRow(row){
+        const sel = row.querySelector('.claim-supplier');
+        function fillBank(){
+            const opt = sel.options[sel.selectedIndex];
+            row.querySelector('.cs-beneficiary').textContent = (opt && opt.dataset.beneficiary) ? opt.dataset.beneficiary : '—';
+            row.querySelector('.cs-bank').textContent = (opt && opt.dataset.bank) ? opt.dataset.bank : '—';
+            row.querySelector('.cs-account').textContent = (opt && opt.dataset.account) ? opt.dataset.account : '—';
+        }
+        sel.addEventListener('change', fillBank);
+        if (window.jQuery) jQuery(sel).on('change', fillBank);
+        row.querySelector('.claim-amt').addEventListener('input', sumSuppliers);
+        row.querySelector('.cs-remove').addEventListener('click', function(){ row.remove(); sumSuppliers(); });
+        if (window.enhanceSelects) window.enhanceSelects(row);
+        fillBank();
+    }
+    function addRow(preset){
+        body.insertAdjacentHTML('beforeend', tpl.replaceAll('__i__', idx++));
+        const row = body.lastElementChild;
+        if (preset) {
+            row.querySelector('.claim-supplier').value = preset.supplier_id || '';
+            row.querySelector('[name*="[description]"]').value = preset.description || '';
+            row.querySelector('.claim-amt').value = preset.amount || '';
+        }
+        bindRow(row);
+        sumSuppliers();
+    }
+    document.getElementById('addClaimSupplier').addEventListener('click', function(){ addRow(); });
+    if (existing.length) existing.forEach(addRow);
+    else addRow();
+
+    let eidx = 0;
+    const expBody = document.getElementById('claimExpensesBody');
+    const expTpl = document.getElementById('claimExpenseTpl').innerHTML;
+    const existingExp = @json(old('expense_lines', []));
+    function addExpense(preset){
+        expBody.insertAdjacentHTML('beforeend', expTpl.replaceAll('__i__', eidx++));
+        const row = expBody.lastElementChild;
+        if (preset) {
+            row.querySelector('[name*="[id]"]').value = preset.id || '';
+            row.querySelector('[name*="[title]"]').value = preset.title || '';
+            row.querySelector('.claim-exp-amt').value = preset.amount || '';
+            if (preset.id) {
+                row.querySelector('[name*="[title]"]').readOnly = true;
+                row.querySelector('.claim-exp-amt').readOnly = true;
+            }
+        }
+        row.querySelector('.claim-exp-amt').addEventListener('input', sumSuppliers);
+        row.querySelector('.ce-remove').addEventListener('click', function(){ row.remove(); sumSuppliers(); });
+        sumSuppliers();
+    }
+    document.getElementById('ceSave').addEventListener('click', function () {
+        const title = document.getElementById('ceTitle').value.trim();
+        const amount = document.getElementById('ceAmount').value;
+        if (!title || !amount) { toastr.error('أدخل بيان المصروف والمبلغ.'); return; }
+        addExpense({ title: title, amount: amount });
+        bootstrap.Modal.getInstance(document.getElementById('claimExpenseModal')).hide();
+        document.getElementById('ceTitle').value = '';
+        document.getElementById('ceAmount').value = '';
+    });
+    document.querySelectorAll('.add-saved-expense').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            addExpense({ id: btn.dataset.id, title: btn.dataset.title, amount: btn.dataset.amount });
+            btn.disabled = true;
+        });
+    });
+    if (existingExp.length) existingExp.forEach(addExpense);
+
+    document.getElementById('csSave').addEventListener('click', function () {
+        $.post('{{ route('quick.suppliers') }}', {
+            name: $('#csName').val(),
+            category_id: $('#csCategory').val(),
+            beneficiary_name: $('#csBeneficiary').val(),
+            phone: $('#csPhone').val(),
+            bank_name: $('#csBank').val(),
+            account_number: $('#csAccount').val(),
+            referred_by: $('#csReferred').val()
+        }).done(function (res) {
+            document.querySelectorAll('.claim-supplier').forEach(function (select) {
+                const opt = new Option(res.text, res.id, false, false);
+                opt.dataset.bank = res.bank_name || '';
+                opt.dataset.account = res.account_number || '';
+                opt.dataset.beneficiary = res.beneficiary_name || '';
+                select.append(opt);
+            });
+            const last = document.querySelector('#claimSuppliersBody .claim-sup-row:last-child .claim-supplier');
+            if (last) {
+                last.value = res.id;
+                $(last).val(res.id).trigger('change');
+            }
+            bootstrap.Modal.getInstance(document.getElementById('claimSupplierModal')).hide();
+            $('#csName,#csBeneficiary,#csPhone,#csBank,#csAccount,#csReferred').val('');
+            $('#csCategory').val('');
+            toastr.success(res.message);
+        }).fail(function (xhr) {
+            var msg = (xhr.responseJSON && (xhr.responseJSON.message || Object.values(xhr.responseJSON.errors || {})[0])) || 'تعذر الحفظ';
+            if (Array.isArray(msg)) msg = msg[0];
+            toastr.error(msg);
+        });
+    });
+})();
 document.getElementById('settleNow').addEventListener('change', function () {
     document.getElementById('receivedNowBox').classList.toggle('d-none', !this.checked);
 });
-document.querySelectorAll('.claim-inv').forEach(el => el.addEventListener('change', sumClaims));
-document.querySelectorAll('.claim-exp').forEach(el => el.addEventListener('change', sumExpenses));
 document.querySelectorAll('input[name="type"]').forEach(el => el.addEventListener('change', toggleClaimType));
-sumClaims();
-sumExpenses();
 toggleClaimType();
 </script>
 @endpush

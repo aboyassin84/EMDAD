@@ -3,15 +3,22 @@
 
 @section('content')
 <div class="container-fluid page-pad">
+    @include('reports.partials.hub', ['group' => 'items', 'current' => 'balances'])
     <div class="alert text-white text-center fw-bold bg-dark mb-3">
-        <h4 class="mb-0"><i class="fas fa-boxes-stacked me-2"></i> تقرير أرصدة الأصناف</h4>
-        <div class="small mt-1 opacity-75">حسب المشروع — إجمالي الأعداد والقيم الأصلية وبعد الربح</div>
+        <h4 class="mb-0"><i class="fas fa-boxes-stacked me-2"></i> أرصدة الأصناف</h4>
+        <div class="small mt-1 opacity-75">الأصناف المتبقية: فواتير بلا محضر استلام، أو كميات مرتجعة بعد خروج البضاعة</div>
     </div>
+    @include('reports.partials.stats', ['cards' => [
+        ['label' => 'إجمالي الأعداد', 'value' => \App\Support\Money::format($totals['qty']), 'tone' => 'original'],
+        ['label' => 'الإجمالي الأصلي', 'value' => \App\Support\Money::format($totals['cost']), 'tone' => 'original'],
+        ['label' => 'إجمالي الربح', 'value' => \App\Support\Money::format($totals['profit']), 'tone' => 'profit'],
+        ['label' => 'بعد الأرباح', 'value' => \App\Support\Money::format($totals['after']), 'tone' => 'after'],
+    ]])
 
     <form class="filter-bar row g-3 mb-3" method="GET">
         <div class="col-lg-5">
             <label class="form-label fw-bold">المشاريع</label>
-            <select name="project_ids[]" class="form-select" multiple>
+            <select name="project_ids[]" class="form-select js-tom-select" multiple placeholder="كل المشاريع">
                 @foreach ($projects as $project)
                     <option value="{{ $project->id }}" @selected(in_array((string) $project->id, array_map('strval', $projectIds), true))>{{ $project->name }}</option>
                 @endforeach
@@ -42,13 +49,6 @@
         </div>
     @endif
 
-    <div class="row g-3 mb-3">
-        <div class="col-md-3"><div class="claim-amount-card h-100"><div class="label">إجمالي الأعداد</div><div class="value fs-3">@money($totals['qty'])</div></div></div>
-        <div class="col-md-3"><div class="p-3 rounded h-100 text-center" style="background:#fffdf6;border:1px solid #ead9a6"><div class="small text-muted">الإجمالي الأصلي</div><div class="fs-4 fw-bold">@money($totals['cost'])</div></div></div>
-        <div class="col-md-3"><div class="p-3 rounded h-100 text-center" style="background:#fff8e8;border:1px solid #d4a856"><div class="small text-muted">إجمالي الربح</div><div class="fs-4 fw-bold">@money($totals['profit'])</div></div></div>
-        <div class="col-md-3"><div class="p-3 rounded h-100 text-center text-white" style="background:#1a2140"><div class="small">بعد الأرباح</div><div class="fs-4 fw-bold">@money($totals['after'])</div></div></div>
-    </div>
-
     <div class="emdad-panel">
         <div class="table-responsive">
             <table class="table table-bordered table-striped text-center DataTable">
@@ -57,6 +57,7 @@
                         <th>#</th>
                         <th>الصنف</th>
                         <th>الفئة</th>
+                        <th>الحالة</th>
                         <th>إجمالي الأعداد</th>
                         <th>السعر الأصلي</th>
                         <th>الإجمالي الأصلي</th>
@@ -71,6 +72,7 @@
                             <td>{{ $loop->iteration }}</td>
                             <td class="fw-bold">{{ $row->item->name ?? '—' }}</td>
                             <td>{{ $row->item->category->name ?? '—' }}</td>
+                            <td>{{ $row->status }}</td>
                             <td>@money($row->qty_sum)</td>
                             <td>@money($row->avg_cost)</td>
                             <td>@money($row->cost_sum)</td>

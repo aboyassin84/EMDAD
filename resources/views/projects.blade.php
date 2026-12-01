@@ -23,6 +23,7 @@
                             <th>الوصف</th>
                             <th>الحالة</th>
                             <th>الفواتير</th>
+                            <th>طلب الإدارة</th>
                             <th>إجراءات</th>
                         </tr>
                     </thead>
@@ -38,6 +39,18 @@
                                     </span>
                                 </td>
                                 <td>{{ $project->invoices_count }}</td>
+                                <td>
+                                    <form method="POST" action="{{ route('projects.attachments.store', $project) }}" enctype="multipart/form-data" data-confirm-title="تأكيد رفع طلب الإدارة">
+                                        @csrf
+                                        <input type="file" name="attachments[]" class="form-control form-control-sm mb-1" multiple accept="image/*,.pdf" required>
+                                        <button class="btn btn-sm btn-outline-primary">رفع الطلب</button>
+                                    </form>
+                                    @foreach ($project->attachments as $attachment)
+                                        <div class="small mt-1">
+                                            <a href="{{ route('projects.attachments.download', [$project, $attachment]) }}">{{ $attachment->original_name }}</a>
+                                        </div>
+                                    @endforeach
+                                </td>
                                 <td>
                                     @can('تعديل')
                                     <button class="btn btn-warning btn-sm" data-bs-toggle="modal" data-bs-target="#editModal{{ $project->id }}">تعديل</button>

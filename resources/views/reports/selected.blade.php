@@ -3,10 +3,19 @@
 
 @section('content')
 <div class="container-fluid page-pad">
+    @include('reports.partials.hub', ['group' => 'invoices', 'current' => 'selected'])
     <div class="alert text-white text-center fw-bold bg-dark mb-3">
-        <h4 class="mb-0"><i class="fas fa-check-double me-2"></i> اختيار فواتير وعرض نسبة وقيمة ربحها</h4>
+        <h4 class="mb-0"><i class="fas fa-check-double me-2"></i> مقارنة فواتير مختارة</h4>
         <div class="small mt-1 opacity-75">حدّد مجموعة فواتير ثم احسب إجمالي تكلفتها وربحها دفعة واحدة</div>
     </div>
+    @if ($selected->isNotEmpty())
+        @include('reports.partials.stats', ['cards' => [
+            ['label' => 'عدد الفواتير', 'value' => $selected->count(), 'tone' => 'original'],
+            ['label' => 'الإجمالي الأصلي', 'value' => \App\Support\Money::format($totals['cost']), 'tone' => 'original'],
+            ['label' => 'قيمة الربح', 'value' => \App\Support\Money::format($totals['profit']), 'tone' => 'profit'],
+            ['label' => 'بعد الربح', 'value' => \App\Support\Money::format($totals['after']), 'tone' => 'after'],
+        ]])
+    @endif
 
     <div class="claim-note mb-3">
         <span class="ico"><i class="fas fa-circle-info"></i></span>
@@ -47,7 +56,7 @@
                                     <td>{{ $invoice->number }}</td>
                                     <td>{{ $invoice->invoice_date->format('Y-m-d') }}</td>
                                     <td>{{ $invoice->project->name ?? '—' }}</td>
-                                    <td>{{ $invoice->supplier->name ?? '—' }}</td>
+                                    <td>{{ $invoice->suppliersLabel() }}</td>
                                     <td>@money($invoice->total_cost)</td>
                                     <td>@money($invoice->total_profit)</td>
                                     <td>@money($invoice->total_after_profit)</td>
@@ -61,34 +70,5 @@
             </div>
         </div>
     </form>
-
-    @if ($selected->isNotEmpty())
-        <div class="row g-3">
-            <div class="col-md-3">
-                <div class="invoice-sum-card original">
-                    <div class="label">عدد الفواتير</div>
-                    <div class="value">{{ $selected->count() }}</div>
-                </div>
-            </div>
-            <div class="col-md-3">
-                <div class="invoice-sum-card original">
-                    <div class="label">الإجمالي الأصلي</div>
-                    <div class="value">@money($totals['cost'])</div>
-                </div>
-            </div>
-            <div class="col-md-3">
-                <div class="invoice-sum-card profit">
-                    <div class="label">قيمة الربح</div>
-                    <div class="value">@money($totals['profit'])</div>
-                </div>
-            </div>
-            <div class="col-md-3">
-                <div class="invoice-sum-card after">
-                    <div class="label">بعد الربح — النسبة {{ \App\Support\Money::format($totals['percent']) }}%</div>
-                    <div class="value">@money($totals['after'])</div>
-                </div>
-            </div>
-        </div>
-    @endif
 </div>
 @endsection

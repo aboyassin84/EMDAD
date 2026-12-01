@@ -31,6 +31,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::resource('projects', ProjectController::class)->except(['show', 'create', 'edit']);
+    Route::post('/projects/{project}/attachments', [ProjectController::class, 'storeAttachments'])->name('projects.attachments.store');
+    Route::delete('/projects/{project}/attachments/{attachment}', [ProjectController::class, 'destroyAttachment'])->name('projects.attachments.destroy');
+    Route::get('/projects/{project}/attachments/{attachment}', [ProjectController::class, 'downloadAttachment'])->name('projects.attachments.download');
     Route::resource('suppliers', SupplierController::class)->except(['show', 'create', 'edit']);
     Route::get('/suppliers/{supplier}/purchases', [SupplierController::class, 'purchases'])->name('suppliers.purchases');
     Route::resource('categories', CategoryController::class)->except(['show', 'create', 'edit']);
@@ -42,12 +45,18 @@ Route::middleware('auth')->group(function () {
     Route::post('/quick/items', [QuickStoreController::class, 'item'])->name('quick.items');
 
     Route::get('/invoices/{invoice}/print', [PurchaseInvoiceController::class, 'print'])->name('invoices.print');
+    Route::get('/invoices/{invoice}/handover', [PurchaseInvoiceController::class, 'handover'])->name('invoices.handover');
+    Route::post('/invoices/{invoice}/returns', [PurchaseInvoiceController::class, 'storeReturn'])->name('invoices.returns.store');
     Route::delete('/invoices/{invoice}/attachments/{attachment}', [PurchaseInvoiceController::class, 'destroyAttachment'])->name('invoices.attachments.destroy');
     Route::get('/invoices/{invoice}/attachments/{attachment}', [PurchaseInvoiceController::class, 'downloadAttachment'])->name('invoices.attachments.download');
     Route::resource('invoices', PurchaseInvoiceController::class);
 
+    Route::get('/claims/{claim}/documents', [ClaimController::class, 'documents'])->name('claims.documents');
     Route::get('/claims/{claim}/print', [ClaimController::class, 'print'])->name('claims.print');
     Route::post('/claims/{claim}/settle', [ClaimController::class, 'settle'])->name('claims.settle');
+    Route::put('/claims/{claim}/suppliers', [ClaimController::class, 'updateSuppliers'])->name('claims.suppliers.update');
+    Route::delete('/claims/{claim}/suppliers/{supplierLine}', [ClaimController::class, 'destroySupplier'])->name('claims.suppliers.destroy');
+    Route::post('/claims/{claim}/attachments', [ClaimController::class, 'storeAttachments'])->name('claims.attachments.store');
     Route::delete('/claims/{claim}/attachments/{attachment}', [ClaimController::class, 'destroyAttachment'])->name('claims.attachments.destroy');
     Route::get('/claims/{claim}/attachments/{attachment}', [ClaimController::class, 'downloadAttachment'])->name('claims.attachments.download');
     Route::resource('claims', ClaimController::class)->except(['edit', 'update']);
@@ -67,13 +76,18 @@ Route::middleware('auth')->group(function () {
     Route::get('/treasury/{deposit}/attachments/{attachment}', [TreasuryController::class, 'downloadAttachment'])->name('treasury.attachments.download');
 
     Route::get('/reports/item-profit', [ReportController::class, 'itemProfit'])->name('reports.item-profit');
+    Route::get('/reports/item-profit/print', [ReportController::class, 'itemProfitPrint'])->name('reports.item-profit.print');
     Route::get('/reports/invoice-profit', [ReportController::class, 'invoiceProfit'])->name('reports.invoice-profit');
+    Route::get('/reports/invoice-profit/print', [ReportController::class, 'invoiceProfitPrint'])->name('reports.invoice-profit.print');
     Route::match(['get', 'post'], '/reports/selected', [ReportController::class, 'selected'])->name('reports.selected');
     Route::get('/reports/invoices', [ReportController::class, 'invoices'])->name('reports.invoices');
     Route::get('/reports/item-balances', [ReportController::class, 'itemBalances'])->name('reports.item-balances');
     Route::get('/reports/item-balances/print', [ReportController::class, 'itemBalancesPrint'])->name('reports.item-balances.print');
     Route::get('/reports/item-prices', [ReportController::class, 'itemPrices'])->name('reports.item-prices');
     Route::get('/reports/item-prices/print', [ReportController::class, 'itemPricesPrint'])->name('reports.item-prices.print');
+    Route::get('/reports/project', [ReportController::class, 'project'])->name('reports.project');
+    Route::get('/reports/project/print', [ReportController::class, 'projectPrint'])->name('reports.project.print');
+    Route::get('/reports/project/print-summary', [ReportController::class, 'projectSummaryPrint'])->name('reports.project.print-summary');
 
     Route::get('/users', [UserController::class, 'index'])->name('users.index');
     Route::post('/users/{id}/status', [UserController::class, 'updateStatus'])->name('users.updateStatus');

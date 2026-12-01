@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Attachment;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -30,13 +31,36 @@ class SecureUpload
     {
         return [
             'attachments' => ['nullable', 'array', 'max:'.self::MAX_FILES],
-            'attachments.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx', 'max:'.$maxKilobytes],
+            'attachments.*' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx,xls,xlsx', 'max:'.$maxKilobytes],
         ];
     }
 
-    public static function storeMany(?array $files, string $directory, Model $owner): void
+    public static function dropEmpty(Request $request): void
+    {
+        $uploaded = collect($request->file('attachments', []))
+            ->filter(fn ($file) => $file instanceof UploadedFile && $file->isValid())
+            ->values()
+            ->all();
+
+        $request->files->set('attachments', $uploaded);
+
+        if ($uploaded === []) {
+            $request->request->remove('attachments');
+        }
+    }
+
+    public static function storeMany(?array $files, string $directory, Model $owner, array $attributes = []): void
     {
         if (! $files) {
+            return;
+        }
+
+        $files = array_values(array_filter(
+            $files,
+            fn ($file) => $file instanceof UploadedFile && $file->isValid()
+        ));
+
+        if ($files === []) {
             return;
         }
 
@@ -47,19 +71,16 @@ class SecureUpload
         }
 
         foreach ($files as $file) {
-            if (! $file instanceof UploadedFile) {
-                continue;
-            }
-
             $stored = self::storeOne($file, $directory);
 
-            $owner->attachments()->create([
+            $owner->attachments()->create(array_merge([
                 'file_path' => $stored['file_path'],
                 'original_name' => $stored['original_name'],
                 'mime_type' => $stored['mime_type'],
                 'size' => $stored['size'],
+                'kind' => 'general',
                 'uploaded_by' => Auth::id(),
-            ]);
+            ], $attributes));
         }
     }
 

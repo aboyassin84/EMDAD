@@ -75,6 +75,7 @@
                     <th style="width:7%">النوع</th>
                     <th style="width:8%">المصدر</th>
                     <th style="width:12%">الرقم</th>
+                    <th style="width:14%">المشروع</th>
                     <th>البيان</th>
                     <th style="width:11%">وارد</th>
                     <th style="width:11%">صادر</th>
@@ -88,6 +89,7 @@
                     <td>افتتاح</td>
                     <td>رصيد</td>
                     <td>—</td>
+                    <td>—</td>
                     <td class="desc">رصيد أول المدة</td>
                     <td>—</td>
                     <td>—</td>
@@ -100,18 +102,19 @@
                         <td>{{ $row->type_label }}</td>
                         <td>{{ $row->source }}</td>
                         <td>{{ $row->number }}</td>
+                        <td>{{ $row->project ?? '—' }}</td>
                         <td class="desc">{{ $row->description }}</td>
                         <td class="in">{{ $row->in > 0 ? \App\Support\Money::format($row->in) : '—' }}</td>
                         <td class="out">{{ $row->out > 0 ? \App\Support\Money::format($row->out) : '—' }}</td>
                         <td>@money($row->balance)</td>
                     </tr>
                 @empty
-                    <tr><td colspan="9">لا توجد حركة خلال الفترة المحددة</td></tr>
+                    <tr><td colspan="10">لا توجد حركة خلال الفترة المحددة</td></tr>
                 @endforelse
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="6">الإجمالي / رصيد آخر المدة</td>
+                    <td colspan="7">الإجمالي / رصيد آخر المدة</td>
                     <td>@money($inTotal)</td>
                     <td>@money($outTotal)</td>
                     <td>@money($closing)</td>

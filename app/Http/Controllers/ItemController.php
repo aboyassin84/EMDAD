@@ -40,7 +40,7 @@ class ItemController extends Controller
     {
         $rows = PurchaseInvoiceItem::query()
             ->where('item_id', $item->id)
-            ->with(['invoice.supplier', 'invoice.project'])
+            ->with(['supplier', 'invoice.supplier', 'invoice.project'])
             ->get()
             ->filter(fn ($row) => $row->invoice)
             ->sortByDesc(fn ($row) => optional($row->invoice->invoice_date)->timestamp ?? 0)
@@ -49,7 +49,7 @@ class ItemController extends Controller
                 'date' => $row->invoice->invoice_date->format('Y-m-d'),
                 'invoice' => $row->invoice->number,
                 'invoice_id' => $row->invoice->id,
-                'supplier' => $row->invoice->supplier->name ?? '—',
+                'supplier' => $row->supplierName(),
                 'project' => $row->invoice->project->name ?? '—',
                 'qty' => (float) $row->quantity,
                 'unit_cost' => (float) $row->unit_cost,

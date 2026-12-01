@@ -14,6 +14,7 @@ body.app-body {
     padding-right: var(--sb-open);
     padding-left: 16px;
     transition: padding-right .3s ease;
+    overflow-x: hidden;
 }
 
 html.sb-collapsed body.app-body {

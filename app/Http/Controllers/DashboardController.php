@@ -62,21 +62,62 @@ class DashboardController extends Controller
             'periodCount' => (clone $periodInvoices)->count(),
             'issuedClaimsCount' => (clone $issuedClaims)->count(),
             'issuedClaimsTotal' => Money::round((clone $issuedClaims)->sum('total_cost')),
-            'recentInvoices' => PurchaseInvoice::with(['project', 'supplier'])
+            'recentInvoices' => PurchaseInvoice::with(['project', 'supplier', 'items.supplier'])
                 ->latest('invoice_date')
                 ->latest('id')
                 ->limit(4)
                 ->get(),
-            'futureClaims' => PurchaseInvoice::with(['project', 'supplier'])
+            'futureClaims' => PurchaseInvoice::with(['project', 'supplier', 'items.supplier'])
                 ->where('payment_status', 'unpaid')
                 ->latest('invoice_date')
                 ->limit(4)
                 ->get(),
+            'followUps' => $this->followUps(),
             'recentDeposits' => TreasuryDeposit::with('creator')
                 ->latest('deposit_date')
                 ->latest('id')
                 ->limit(4)
                 ->get(),
         ];
+    }
+
+    private function followUps()
+    {
+        $rows = [];
+
+        $withoutInvoice = FinancialClaim::query()
+            ->where('type', 'suppliers')
+            ->whereDoesntHave('purchaseInvoice')
+            ->with('project')
+            ->latest('claim_date')
+            ->get();
+
+        foreach ($withoutInvoice as $claim) {
+            $rows[$claim->id] = [
+                'claim' => $claim,
+                'issues' => [$claim->isSettled() ? 'بانتظار إدخال فاتورة الشراء' : 'صادرة — أكّد الاستلام ثم أدخل الفاتورة'],
+            ];
+        }
+
+        $withGaps = FinancialClaim::query()
+            ->where('type', 'suppliers')
+            ->where('status', 'settled')
+            ->with(['project', 'suppliers', 'attachments', 'purchaseInvoice.attachments'])
+            ->latest('settled_at')
+            ->get();
+
+        foreach ($withGaps as $claim) {
+            $gaps = $claim->attachmentGaps();
+            if ($gaps === []) {
+                continue;
+            }
+            $rows[$claim->id]['claim'] = $claim;
+            $rows[$claim->id]['issues'] = array_values(array_unique(array_merge(
+                $rows[$claim->id]['issues'] ?? [],
+                $gaps
+            )));
+        }
+
+        return collect($rows)->map(fn ($row) => (object) $row)->values();
     }
 }

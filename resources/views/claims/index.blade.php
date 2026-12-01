@@ -5,7 +5,7 @@
 <div class="container-fluid p-3">
     <div class="alert text-white text-center fw-bold bg-dark mb-3">
         <h4 class="mb-0"><i class="fas fa-file-signature me-2"></i> المطالبات المالية</h4>
-        <div class="small mt-1 opacity-75">مطالبة فواتير للسداد أو مطالبة تمويل لإيداع رصيد في الخزينة</div>
+        <div class="small mt-1 opacity-75">مطالبة موردين لتحصيل الأسعار المعتمدة ثم الشراء، أو تمويل، أو مصروفات</div>
     </div>
     @include('partials.alerts')
     @can('إضافة')
@@ -20,11 +20,11 @@
                         <th>الرقم</th>
                         <th>النوع</th>
                         <th>التاريخ</th>
-                        <th>عدد الفواتير</th>
+                        <th>المشروع</th>
+                        <th>التفاصيل</th>
                         <th>قيمة المطالبة</th>
-                        <th>إجمالي الأرباح</th>
-                        <th>بعد الربح</th>
                         <th>الحالة</th>
+                        <th>الفاتورة</th>
                         <th>إجراءات</th>
                     </tr>
                 </thead>
@@ -37,10 +37,19 @@
                                 <span class="badge {{ $claim->isFunding() ? 'bg-warning text-dark' : ($claim->isExpenses() ? 'bg-secondary' : 'bg-dark') }}">{{ $claim->typeLabel() }}</span>
                             </td>
                             <td>{{ $claim->claim_date->format('Y-m-d') }}</td>
-                            <td>{{ $claim->isInvoices() ? $claim->invoices_count : '—' }}</td>
+                            <td>{{ $claim->project->name ?? '—' }}</td>
+                            <td>
+                                @if ($claim->isSuppliers())
+                                    {{ $claim->suppliers_count }} مورد
+                                @elseif ($claim->isInvoices())
+                                    {{ $claim->invoices_count }} فاتورة
+                                @elseif ($claim->isExpenses())
+                                    {{ $claim->expenses_count }} مصروف
+                                @else
+                                    —
+                                @endif
+                            </td>
                             <td class="fw-bold">@money($claim->total_cost)</td>
-                            <td>{{ $claim->isInvoices() ? \App\Support\Money::format($claim->total_profit) : '—' }}</td>
-                            <td>{{ $claim->isInvoices() ? \App\Support\Money::format($claim->total_after_profit) : '—' }}</td>
                             <td>
                                 @if ($claim->isSettled())
                                     <span class="badge bg-success">مستلمة</span>
@@ -49,8 +58,26 @@
                                 @endif
                             </td>
                             <td>
+                                @if ($claim->purchaseInvoice)
+                                    <a href="{{ route('invoices.show', $claim->purchaseInvoice) }}">{{ $claim->purchaseInvoice->number }}</a>
+                                    @if ($claim->purchaseInvoice->mismatchesClaim())
+                                        <div class="small text-warning fw-bold">المبلغ غير متطابق</div>
+                                    @endif
+                                @elseif ($claim->isSuppliers())
+                                    <span class="text-muted">بدون فاتورة</span>
+                                @else
+                                    —
+                                @endif
+                            </td>
+                            <td>
                                 <a class="btn btn-sm btn-info text-white" href="{{ route('claims.show', $claim) }}">عرض</a>
+                                <a class="btn btn-sm btn-outline-dark" href="{{ route('claims.documents', $claim) }}">مستندات</a>
                                 <a class="btn btn-sm btn-warning" href="{{ route('claims.print', $claim) }}" target="_blank">طباعة</a>
+                                @can('إضافة')
+                                    @if ($claim->isSuppliers() && $claim->isSettled() && ! $claim->purchaseInvoice)
+                                        <a class="btn btn-sm btn-primary" href="{{ route('invoices.create', ['claim' => $claim->id]) }}">فاتورة</a>
+                                    @endif
+                                @endcan
                             </td>
                         </tr>
                     @endforeach

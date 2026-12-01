@@ -3,9 +3,16 @@
 
 @section('content')
 <div class="container-fluid p-3">
+    @include('reports.partials.hub', ['group' => 'invoices', 'current' => 'ledger'])
     <div class="alert text-white text-center fw-bold bg-dark mb-3">
         <h4 class="mb-0">كشف الفواتير</h4>
     </div>
+    @include('reports.partials.stats', ['cards' => [
+        ['label' => 'عدد الفواتير', 'value' => $totals['count'], 'tone' => 'original'],
+        ['label' => 'الإجمالي الأصلي', 'value' => \App\Support\Money::format($totals['cost']), 'tone' => 'original'],
+        ['label' => 'إجمالي الأرباح', 'value' => \App\Support\Money::format($totals['profit']), 'tone' => 'profit'],
+        ['label' => 'بعد الربح', 'value' => \App\Support\Money::format($totals['after']), 'tone' => 'after'],
+    ]])
     <form class="row g-2 mb-3 filter-bar" method="GET">
         <div class="col-md-2">
             <select name="status" class="form-select">
@@ -57,7 +64,7 @@
                         <td><a href="{{ route('invoices.show', $invoice) }}">{{ $invoice->number }}</a></td>
                         <td>{{ $invoice->invoice_date->format('Y-m-d') }}</td>
                         <td>{{ $invoice->project->name ?? '—' }}</td>
-                        <td>{{ $invoice->supplier->name ?? '—' }}</td>
+                        <td>{{ $invoice->suppliersLabel() }}</td>
                         <td>@money($invoice->total_cost)</td>
                         <td>@money($invoice->total_profit)</td>
                         <td>@money($invoice->total_after_profit)</td>

@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Models\Attachment;
+use App\Models\FinancialClaim;
 use App\Models\Item;
 use App\Models\Project;
 use App\Models\PurchaseInvoice;
 use App\Models\PurchaseInvoiceItem;
 use App\Models\Supplier;
+use App\Support\Money;
 use App\Support\Period;
 use App\Support\SecureUpload;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -24,7 +27,7 @@ class PurchaseInvoiceController extends Controller
         $from = Period::from($request->get('from'));
         $to = Period::to($request->get('to'));
 
-        $query = PurchaseInvoice::with(['project', 'supplier'])->latest('invoice_date')->latest('id');
+        $query = PurchaseInvoice::with(['project', 'supplier', 'items.supplier', 'claim'])->latest('invoice_date')->latest('id');
 
         if ($request->filled('status')) {
             $query->where('payment_status', $request->status);
@@ -33,7 +36,7 @@ class PurchaseInvoiceController extends Controller
             $query->where('project_id', $request->project_id);
         }
         if ($request->filled('supplier_id')) {
-            $query->where('supplier_id', $request->supplier_id);
+            $query->forSupplier($request->supplier_id);
         }
 
         $query->whereDate('invoice_date', '>=', $from)->whereDate('invoice_date', '<=', $to);
@@ -45,38 +48,107 @@ class PurchaseInvoiceController extends Controller
         return view('invoices.index', compact('invoices', 'projects', 'suppliers', 'from', 'to'));
     }
 
-    public function create(): View
+    public function create(Request $request): View|RedirectResponse
     {
-        return view('invoices.form', $this->formData());
+        if (! $request->filled('claim')) {
+            $claims = FinancialClaim::query()
+                ->where('type', 'suppliers')
+                ->where('status', 'settled')
+                ->whereDoesntHave('purchaseInvoice')
+                ->with(['suppliers', 'project'])
+                ->latest('claim_date')
+                ->latest('id')
+                ->get();
+
+            $from = Period::from($request->get('from'));
+            $to = Period::to($request->get('to'));
+            $periodInvoices = PurchaseInvoice::query()
+                ->whereDate('invoice_date', '>=', $from)
+                ->whereDate('invoice_date', '<=', $to)
+                ->get();
+
+            return view('invoices.pick-claim', [
+                'claims' => $claims,
+                'from' => $from,
+                'to' => $to,
+                'stats' => [
+                    'pending_count' => $claims->count(),
+                    'pending_total' => Money::round($claims->sum('total_cost')),
+                    'period_count' => $periodInvoices->count(),
+                    'period_cost' => Money::round($periodInvoices->sum('total_cost')),
+                    'period_profit' => Money::round($periodInvoices->sum('total_profit')),
+                    'period_after' => Money::round($periodInvoices->sum('total_after_profit')),
+                ],
+            ]);
+        }
+
+        $claim = FinancialClaim::with(['suppliers', 'project', 'expenses'])->findOrFail($request->integer('claim'));
+
+        if (! $claim->isSuppliers()) {
+            return redirect()->route('claims.show', $claim)->with('error', 'فاتورة الشراء تُضاف لمطالبة الموردين فقط.');
+        }
+
+        if (! $claim->isSettled()) {
+            return redirect()->route('claims.show', $claim)
+                ->with('error', 'لا يمكن إضافة الفاتورة قبل تأكيد استلام مبلغ المطالبة.');
+        }
+
+        if ($claim->purchaseInvoice) {
+            return redirect()->route('invoices.show', $claim->purchaseInvoice)
+                ->with('error', 'هذه المطالبة مرتبطة بفاتورة بالفعل.');
+        }
+
+        return view('invoices.form', array_merge($this->formData(), [
+            'claim' => $claim,
+        ]));
     }
 
     public function store(Request $request): RedirectResponse
     {
+        SecureUpload::dropEmpty($request);
         $data = $this->validated($request);
+        $this->assertLineItemsMatchSupplierCategory($data);
 
-        $invoice = DB::transaction(function () use ($data, $request) {
+        $claim = FinancialClaim::with(['purchaseInvoice', 'suppliers'])->findOrFail($data['financial_claim_id']);
+        $this->assertSupplierTotalsDoNotExceedClaim($data, $claim);
+
+        if (! $claim->isSuppliers() || $claim->purchaseInvoice) {
+            return back()->with('error', 'لا يمكن ربط الفاتورة بهذه المطالبة.')->withInput();
+        }
+
+        if (! $claim->isSettled()) {
+            return back()->with('error', 'لا يمكن إضافة الفاتورة قبل تأكيد استلام مبلغ المطالبة.')->withInput();
+        }
+
+        $invoice = DB::transaction(function () use ($data, $request, $claim) {
             $invoice = PurchaseInvoice::create([
                 'number' => PurchaseInvoice::nextNumber(),
                 'invoice_date' => $data['invoice_date'],
-                'project_id' => $data['project_id'],
-                'supplier_id' => $data['supplier_id'],
+                'project_id' => $claim->project_id ?: $data['project_id'],
+                'financial_claim_id' => $claim->id,
+                'supplier_id' => $this->headerSupplierId($data['lines']),
                 'notes' => $data['notes'] ?? null,
-                'payment_status' => 'unpaid',
+                'payment_status' => 'paid',
+                'paid_at' => now(),
                 'created_by' => auth()->id(),
             ]);
 
             $this->syncLines($invoice, $data['lines']);
             SecureUpload::storeMany($request->file('attachments'), 'invoices/'.$invoice->id, $invoice);
+            $this->storeSupplierFiles($request, $invoice);
 
             return $invoice;
         });
 
-        return redirect()->route('invoices.show', $invoice)->with('success', 'تم إصدار فاتورة الشراء '.$invoice->number);
+        $invoice->load('claim');
+        $message = 'تم إصدار فاتورة الشراء '.$invoice->number.' وربطها بالمطالبة '.$claim->number.'.';
+
+        return redirect()->route('invoices.show', $invoice)->with('success', $message);
     }
 
     public function show(PurchaseInvoice $invoice): View
     {
-        $invoice->load(['project', 'supplier', 'items.item.category', 'attachments', 'creator']);
+        $invoice->load(['project', 'supplier', 'claim.suppliers', 'items.item.category', 'items.supplier', 'items.returns', 'attachments.supplier', 'creator']);
 
         return view('invoices.show', compact('invoice'));
     }
@@ -87,7 +159,7 @@ class PurchaseInvoiceController extends Controller
             return redirect()->route('invoices.show', $invoice)->with('error', 'لا يمكن تعديل فاتورة مسددة.');
         }
 
-        $invoice->load(['items.item', 'attachments']);
+        $invoice->load(['items.item', 'items.supplier', 'attachments.supplier', 'claim.suppliers', 'claim.project', 'claim.expenses']);
 
         return view('invoices.form', array_merge($this->formData(), compact('invoice')));
     }
@@ -98,19 +170,26 @@ class PurchaseInvoiceController extends Controller
             return back()->with('error', 'لا يمكن تعديل فاتورة مسددة.');
         }
 
+        SecureUpload::dropEmpty($request);
         $data = $this->validated($request);
+        $this->assertLineItemsMatchSupplierCategory($data);
+        $invoice->load('claim.suppliers');
+        if ($invoice->claim) {
+            $this->assertSupplierTotalsDoNotExceedClaim($data, $invoice->claim);
+        }
 
         DB::transaction(function () use ($invoice, $data, $request) {
             $invoice->update([
                 'invoice_date' => $data['invoice_date'],
                 'project_id' => $data['project_id'],
-                'supplier_id' => $data['supplier_id'],
+                'supplier_id' => $this->headerSupplierId($data['lines']),
                 'notes' => $data['notes'] ?? null,
             ]);
 
             $invoice->items()->delete();
             $this->syncLines($invoice, $data['lines']);
             SecureUpload::storeMany($request->file('attachments'), 'invoices/'.$invoice->id, $invoice);
+            $this->storeSupplierFiles($request, $invoice);
             $this->syncRelatedClaims($invoice);
         });
 
@@ -130,9 +209,49 @@ class PurchaseInvoiceController extends Controller
 
     public function print(PurchaseInvoice $invoice): View
     {
-        $invoice->load(['project', 'supplier', 'items.item', 'creator']);
+        $invoice->load(['project', 'supplier', 'claim', 'items.item', 'items.supplier', 'creator']);
 
         return view('invoices.print', compact('invoice'));
+    }
+
+    public function handover(PurchaseInvoice $invoice): View
+    {
+        $invoice->markHandedOver();
+        $invoice->load(['project', 'items.item.category']);
+
+        return view('invoices.handover', compact('invoice'));
+    }
+
+    public function storeReturn(Request $request, PurchaseInvoice $invoice): RedirectResponse
+    {
+        $data = $request->validate([
+            'purchase_invoice_item_id' => ['required', 'exists:purchase_invoice_items,id'],
+            'quantity' => ['required', 'numeric', 'min:0.001'],
+            'notes' => ['nullable', 'string', 'max:255'],
+        ], [
+            'quantity.required' => 'كمية المرتجع مطلوبة.',
+        ]);
+
+        $line = $invoice->items()->whereKey($data['purchase_invoice_item_id'])->firstOrFail();
+        $qty = (float) $data['quantity'];
+        if ($qty - $line->remainingQuantity() > 0.0005) {
+            return back()->with('error', 'كمية المرتجع أكبر من المتبقي من الصنف.');
+        }
+
+        $amount = round($qty * (float) $line->unit_cost, 3);
+        \App\Models\SupplierReturn::create([
+            'supplier_id' => $line->supplier_id ?: $invoice->supplier_id,
+            'purchase_invoice_id' => $invoice->id,
+            'purchase_invoice_item_id' => $line->id,
+            'item_id' => $line->item_id,
+            'quantity' => $qty,
+            'unit_cost' => $line->unit_cost,
+            'amount' => $amount,
+            'notes' => $data['notes'] ?? null,
+            'created_by' => auth()->id(),
+        ]);
+
+        return back()->with('success', 'تم تسجيل المرتجع وإضافة رصيد للمورد بمبلغ '.\App\Support\Money::format($amount).'.');
     }
 
     public function destroyAttachment(PurchaseInvoice $invoice, Attachment $attachment): RedirectResponse
@@ -185,7 +304,7 @@ class PurchaseInvoiceController extends Controller
 
         return [
             'projects' => Project::where('is_active', true)->orderBy('name')->get(),
-            'suppliers' => Supplier::orderBy('name')->get(),
+            'suppliers' => Supplier::with('category')->orderBy('name')->get(),
             'items' => Item::with('category')->orderBy('name')->get(),
             'categories' => \App\Models\Category::orderBy('name')->get(),
             'lastPurchases' => $lastPurchases,
@@ -197,20 +316,111 @@ class PurchaseInvoiceController extends Controller
         return $request->validate([
             'invoice_date' => ['required', 'date'],
             'project_id' => ['required', 'exists:projects,id'],
-            'supplier_id' => ['required', 'exists:suppliers,id'],
+            'financial_claim_id' => [$request->route('invoice') ? 'nullable' : 'required', 'exists:financial_claims,id'],
             'notes' => ['nullable', 'string'],
             'lines' => ['required', 'array', 'min:1'],
+            'lines.*.supplier_id' => ['required', 'exists:suppliers,id'],
             'lines.*.item_id' => ['required', 'exists:items,id'],
             'lines.*.quantity' => ['required', 'numeric', 'min:0.001'],
             'lines.*.unit_cost' => ['required', 'numeric', 'min:0'],
             'lines.*.profit_percent' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'supplier_files' => ['nullable', 'array'],
+            'supplier_files.*' => ['nullable', 'array'],
+            'supplier_files.*.invoice' => ['nullable', 'array', 'max:'.SecureUpload::MAX_FILES],
+            'supplier_files.*.invoice.*' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.SecureUpload::MAX_KILOBYTES],
+            'supplier_files.*.transfer' => ['nullable', 'array', 'max:'.SecureUpload::MAX_FILES],
+            'supplier_files.*.transfer.*' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.SecureUpload::MAX_KILOBYTES],
             ...SecureUpload::rules(),
         ], [
             'project_id.required' => 'المشروع مطلوب.',
-            'supplier_id.required' => 'المورد مطلوب.',
+            'financial_claim_id.required' => 'اختر المطالبة المرتبطة بالفاتورة.',
+            'lines.*.supplier_id.required' => 'اختر مورد الصنف.',
             'lines.required' => 'أضف صنفاً واحداً على الأقل.',
             'lines.min' => 'أضف صنفاً واحداً على الأقل.',
         ]);
+    }
+
+    private function assertSupplierTotalsDoNotExceedClaim(array $data, FinancialClaim $claim): void
+    {
+        $claimed = $claim->suppliers
+            ->groupBy('supplier_id')
+            ->map(fn ($rows) => Money::round($rows->sum('amount')));
+
+        $entered = collect($data['lines'])->groupBy('supplier_id')->map(function ($lines) {
+            return Money::round($lines->sum(fn ($line) => (float) $line['quantity'] * (float) $line['unit_cost']));
+        });
+
+        $messages = [];
+        foreach ($entered as $supplierId => $total) {
+            if (! $claimed->has($supplierId)) {
+                continue;
+            }
+            $limit = (float) $claimed->get($supplierId);
+            if ($total > $limit + 0.0005) {
+                $name = $claim->suppliers->firstWhere('supplier_id', $supplierId)?->supplier_name ?? 'المورد';
+                $messages[] = $name.': المدخل '.Money::format($total).' يتجاوز المعتمد في المطالبة '.Money::format($limit).'.';
+            }
+        }
+
+        if ($messages) {
+            throw ValidationException::withMessages([
+                'lines' => 'لا يمكن حفظ الفاتورة لأن أصناف بعض الموردين تتجاوز مبلغ المطالبة. '.implode(' ', $messages),
+            ]);
+        }
+    }
+
+    private function storeSupplierFiles(Request $request, PurchaseInvoice $invoice): void
+    {
+        $bags = $request->file('supplier_files', []);
+        if (! is_array($bags) || $bags === []) {
+            return;
+        }
+
+        $kinds = [
+            'invoice' => 'invoice_copy',
+            'transfer' => 'transfer',
+        ];
+
+        foreach ($bags as $supplierId => $filesByKind) {
+            $supplierId = (int) $supplierId;
+            if ($supplierId < 1 || ! is_array($filesByKind)) {
+                continue;
+            }
+
+            foreach ($kinds as $input => $kind) {
+                $files = $filesByKind[$input] ?? null;
+                SecureUpload::storeMany(
+                    is_array($files) ? $files : null,
+                    'invoices/'.$invoice->id.'/suppliers/'.$supplierId,
+                    $invoice,
+                    [
+                        'kind' => $kind,
+                        'supplier_id' => $supplierId,
+                    ]
+                );
+            }
+        }
+    }
+
+    private function assertLineItemsMatchSupplierCategory(array $data): void
+    {
+        $supplierIds = collect($data['lines'])->pluck('supplier_id')->unique()->filter();
+        $itemIds = collect($data['lines'])->pluck('item_id')->unique()->filter();
+        $suppliers = Supplier::whereIn('id', $supplierIds)->get()->keyBy('id');
+        $items = Item::whereIn('id', $itemIds)->get()->keyBy('id');
+
+        foreach ($data['lines'] as $index => $line) {
+            $supplier = $suppliers->get($line['supplier_id']);
+            $item = $items->get($line['item_id']);
+            if (! $supplier?->category_id || ! $item) {
+                continue;
+            }
+            if ((int) $item->category_id !== (int) $supplier->category_id) {
+                throw ValidationException::withMessages([
+                    "lines.{$index}.item_id" => 'الصنف لا ينتمي إلى فئة المورد المحدد.',
+                ]);
+            }
+        }
     }
 
     private function syncLines(PurchaseInvoice $invoice, array $lines): void
@@ -224,6 +434,7 @@ class PurchaseInvoiceController extends Controller
 
             $invoice->items()->create([
                 'item_id' => $line['item_id'],
+                'supplier_id' => $line['supplier_id'],
                 ...$computed,
             ]);
         }
@@ -231,6 +442,13 @@ class PurchaseInvoiceController extends Controller
         $invoice->load('items');
         $invoice->recalculateTotals();
         $invoice->save();
+    }
+
+    private function headerSupplierId(array $lines): ?int
+    {
+        $first = $lines[array_key_first($lines)] ?? [];
+
+        return isset($first['supplier_id']) ? (int) $first['supplier_id'] : null;
     }
 
     private function syncRelatedClaims(PurchaseInvoice $invoice): void

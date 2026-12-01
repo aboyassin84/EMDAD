@@ -18,20 +18,25 @@ return new class extends Migration
             $table->softDeletes();
         });
 
-        Schema::create('suppliers', function (Blueprint $table) {
+        Schema::create('categories', function (Blueprint $table) {
             $table->id();
             $table->string('name')->unique();
-            $table->string('phone')->nullable();
-            $table->text('notes')->nullable();
+            $table->text('description')->nullable();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
             $table->softDeletes();
         });
 
-        Schema::create('categories', function (Blueprint $table) {
+        Schema::create('suppliers', function (Blueprint $table) {
             $table->id();
             $table->string('name')->unique();
-            $table->text('description')->nullable();
+            $table->foreignId('category_id')->nullable()->constrained()->nullOnDelete();
+            $table->string('beneficiary_name')->nullable();
+            $table->string('phone')->nullable();
+            $table->string('bank_name')->nullable();
+            $table->string('account_number')->nullable();
+            $table->text('notes')->nullable();
+            $table->string('referred_by')->nullable();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
             $table->softDeletes();
@@ -53,8 +58,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('items');
-        Schema::dropIfExists('categories');
         Schema::dropIfExists('suppliers');
+        Schema::dropIfExists('categories');
         Schema::dropIfExists('projects');
     }
 };

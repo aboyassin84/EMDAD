@@ -85,7 +85,7 @@
                             <td>{{ $invoice->number }}</td>
                             <td>{{ $invoice->invoice_date->format('Y-m-d') }}</td>
                             <td>{{ $invoice->project->name ?? '—' }}</td>
-                            <td>{{ $invoice->supplier->name ?? '—' }}</td>
+                            <td>{{ $invoice->suppliersLabel() }}</td>
                             <td>@money($invoice->total_cost)</td>
                             <td>{{ $invoice->isPaid() ? 'مسددة' : 'غير مسددة' }}</td>
                         </tr>
@@ -103,7 +103,7 @@
                             <tr>
                                 <td>{{ $loop->iteration }}</td>
                                 <td>{{ $invoice->number }}</td>
-                                <td>{{ $invoice->supplier->name ?? '—' }}</td>
+                                <td>{{ $invoice->suppliersLabel() }}</td>
                                 <td>@money($invoice->total_cost)</td>
                             </tr>
                         @empty

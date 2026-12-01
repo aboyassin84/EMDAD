@@ -5,7 +5,7 @@
 <div class="container-fluid page-pad">
     <div class="alert text-white text-center fw-bold bg-dark mb-3">
         <h4 class="mb-0"><i class="fas fa-receipt me-2"></i> المصروفات العامة</h4>
-        <div class="small mt-1 opacity-75">تسجيل المصروف وصرفه من الخزينة ثم المطالبة به عند الحاجة</div>
+        <div class="small mt-1 opacity-75">نوعان: صرف مباشر من الخزينة الآن، أو حفظ المصروف ثم إضافته داخل مطالبة موردين جديدة عند إصدارها.</div>
     </div>
     @include('partials.alerts')
 
@@ -80,7 +80,7 @@
                             <span class="pay-now-ico"><i class="fas fa-wallet"></i></span>
                             <span>
                                 <strong>صرف من الخزينة الآن</strong>
-                                <span class="d-block small">عند التحديد تُخصم كل المبالغ من رصيد الخزينة فور الحفظ</span>
+                                <span class="d-block small">صرف مباشر الآن. إن لم تحدده يُحفظ المصروف ليُضاف لاحقاً داخل مطالبة موردين جديدة فقط.</span>
                             </span>
                         </label>
                         <button class="btn btn-primary btn-lg px-4">حفظ المصروفات</button>

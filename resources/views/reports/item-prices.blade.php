@@ -3,10 +3,17 @@
 
 @section('content')
 <div class="container-fluid page-pad">
+    @include('reports.partials.hub', ['group' => 'items', 'current' => 'prices'])
     <div class="alert text-white text-center fw-bold bg-dark mb-3">
-        <h4 class="mb-0"><i class="fas fa-tags me-2"></i> سجل أسعار شراء الأصناف</h4>
+        <h4 class="mb-0"><i class="fas fa-tags me-2"></i> أسعار الشراء</h4>
         <div class="small mt-1 opacity-75">سعر الشراء وتاريخه في كل فاتورة تنزيل</div>
     </div>
+    @include('reports.partials.stats', ['cards' => [
+        ['label' => 'عدد الحركات', 'value' => $totals['count'], 'tone' => 'original'],
+        ['label' => 'إجمالي الكميات', 'value' => \App\Support\Money::format($totals['qty']), 'tone' => 'original'],
+        ['label' => 'الإجمالي الأصلي', 'value' => \App\Support\Money::format($totals['cost']), 'tone' => 'original'],
+        ['label' => 'إجمالي الأرباح', 'value' => \App\Support\Money::format($totals['profit']), 'tone' => 'profit'],
+    ]])
 
     <form class="filter-bar row g-3 mb-3" method="GET">
         <div class="col-md-3">
@@ -75,7 +82,7 @@
                             <td class="fw-bold">{{ $row->item->name ?? '—' }}</td>
                             <td>{{ optional($row->invoice?->invoice_date)->format('Y-m-d') }}</td>
                             <td>{{ $row->invoice->number ?? '—' }}</td>
-                            <td>{{ $row->invoice->supplier->name ?? '—' }}</td>
+                            <td>{{ $row->supplierName() }}</td>
                             <td>{{ $row->invoice->project->name ?? '—' }}</td>
                             <td>@money($row->quantity)</td>
                             <td>@money($row->unit_cost)</td>

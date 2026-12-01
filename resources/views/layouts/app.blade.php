@@ -21,6 +21,7 @@
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap{{ app()->getLocale() === 'ar' ? '.rtl' : '' }}.min.css"
         rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
     <link href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css" rel="stylesheet">
     <link href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.dataTables.min.css" rel="stylesheet">
@@ -68,6 +69,7 @@
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/js/tom-select.complete.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
     <script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
     <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.print.min.js"></script>
@@ -221,6 +223,39 @@
                 justify-self: center !important; width: 100%;
                 display: flex; justify-content: center;
             }
+        }
+
+        .ts-wrapper.form-select,
+        .ts-wrapper.single,
+        .ts-wrapper.multi {
+            min-height: 44px;
+            padding: 0 !important;
+            border: 0 !important;
+            border-radius: 14px !important;
+            background-color: #f7fbff !important;
+            box-shadow: inset 0 0 0 1.5px #c9d8ea, 0 8px 18px rgba(22, 63, 110, .06) !important;
+        }
+        .ts-control {
+            border: 0 !important;
+            background: transparent !important;
+            min-height: 44px;
+            padding: 6px 12px !important;
+            font-weight: 700;
+            color: #163f6e;
+        }
+        .ts-wrapper.focus .ts-control {
+            box-shadow: none !important;
+        }
+        .ts-dropdown {
+            border-radius: 12px !important;
+            border: 1px solid #d4a856 !important;
+            z-index: 1080;
+        }
+        .ts-wrapper.multi .ts-control > .item {
+            background: #1a2140 !important;
+            color: #f0d39a !important;
+            border: 0 !important;
+            border-radius: 999px !important;
         }
 
         .select2-container--default .select2-selection--single,

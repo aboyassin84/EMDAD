@@ -10,6 +10,7 @@ class PurchaseInvoiceItem extends Model
     protected $fillable = [
         'purchase_invoice_id',
         'item_id',
+        'supplier_id',
         'quantity',
         'unit_cost',
         'profit_percent',
@@ -37,6 +38,53 @@ class PurchaseInvoiceItem extends Model
     public function item()
     {
         return $this->belongsTo(Item::class);
+    }
+
+    public function supplier()
+    {
+        return $this->belongsTo(Supplier::class);
+    }
+
+    public function returns()
+    {
+        return $this->hasMany(SupplierReturn::class, 'purchase_invoice_item_id');
+    }
+
+    public function returnedQuantity(): float
+    {
+        return (float) $this->returns()->sum('quantity');
+    }
+
+    public function remainingQuantity(): float
+    {
+        return max(0, (float) $this->quantity - $this->returnedQuantity());
+    }
+
+    public function stockQuantity(): float
+    {
+        $returned = $this->relationLoaded('returns')
+            ? (float) $this->returns->sum('quantity')
+            : $this->returnedQuantity();
+
+        if ($this->invoice?->isHandedOver()) {
+            return max(0, $returned);
+        }
+
+        return max(0, (float) $this->quantity - $returned);
+    }
+
+    public function stockStatus(): string
+    {
+        if ($this->invoice?->isHandedOver()) {
+            return 'مرتجع';
+        }
+
+        return 'بانتظار المحضر';
+    }
+
+    public function supplierName(): string
+    {
+        return $this->supplier?->name ?? $this->invoice?->supplier?->name ?? '—';
     }
 
     public static function compute(float $qty, float $unitCost, float $profitPercent): array

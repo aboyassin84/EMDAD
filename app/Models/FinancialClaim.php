@@ -12,6 +12,8 @@ class FinancialClaim extends Model
     protected $fillable = [
         'number',
         'type',
+        'project_id',
+        'related_claim_id',
         'claim_date',
         'notes',
         'status',
@@ -41,6 +43,88 @@ class FinancialClaim extends Model
     public function expenses()
     {
         return $this->hasMany(FinancialClaimExpense::class);
+    }
+
+    public function project()
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    public function suppliers()
+    {
+        return $this->hasMany(FinancialClaimSupplier::class);
+    }
+
+    public function purchaseInvoice()
+    {
+        return $this->hasOne(PurchaseInvoice::class);
+    }
+
+    public function relatedClaim()
+    {
+        return $this->belongsTo(self::class, 'related_claim_id');
+    }
+
+    public function canEditSuppliers(): bool
+    {
+        return $this->isSuppliers() && ! $this->purchaseInvoice()->exists();
+    }
+
+    public function supplierTotal(): float
+    {
+        return round($this->suppliers->sum(fn ($row) => $row->netAmount()), 3);
+    }
+
+    public function expenseTotal(): float
+    {
+        return round((float) $this->expenses->sum('frozen_amount'), 3);
+    }
+
+    public function refreshTotals(): void
+    {
+        $this->load(['suppliers', 'expenses']);
+        $cost = round($this->supplierTotal() + $this->expenseTotal(), 3);
+        $profit = round((float) $this->expenses->sum('frozen_profit'), 3);
+
+        $this->update([
+            'total_cost' => $cost,
+            'total_profit' => $profit,
+            'total_after_profit' => round($cost + $profit, 3),
+        ]);
+    }
+
+    public function attachmentGaps(): array
+    {
+        if (! $this->isSuppliers() || ! $this->isSettled()) {
+            return [];
+        }
+
+        $files = $this->relationLoaded('attachments') ? $this->attachments : $this->attachments()->get();
+        $invoiceFiles = $this->purchaseInvoice?->attachments ?? collect();
+        $all = $files->concat($invoiceFiles);
+        $gaps = [];
+
+        if ($files->where('kind', 'original_claim')->isEmpty()) {
+            $gaps[] = 'المطالبة الأصلية';
+        }
+        if ($files->where('kind', 'signed_handover')->isEmpty()) {
+            $gaps[] = 'محضر الاستلام بعد التوقيع';
+        }
+
+        if ($this->purchaseInvoice) {
+            foreach ($this->suppliers as $row) {
+                $sid = (int) $row->supplier_id;
+                $name = $row->supplier_name;
+                if ($all->where('supplier_id', $sid)->where('kind', 'invoice_copy')->isEmpty()) {
+                    $gaps[] = 'فاتورة المورد '.$name;
+                }
+                if ($all->where('supplier_id', $sid)->where('kind', 'transfer')->isEmpty()) {
+                    $gaps[] = 'تحويل المورد '.$name;
+                }
+            }
+        }
+
+        return array_values(array_unique($gaps));
     }
 
     public function attachments()
@@ -73,9 +157,14 @@ class FinancialClaim extends Model
         return $this->type === 'expenses';
     }
 
+    public function isSuppliers(): bool
+    {
+        return $this->type === 'suppliers';
+    }
+
     public function isInvoices(): bool
     {
-        return ! $this->isFunding() && ! $this->isExpenses();
+        return $this->type === 'invoices';
     }
 
     public function typeLabel(): string
@@ -83,6 +172,7 @@ class FinancialClaim extends Model
         return match ($this->type) {
             'funding' => 'تمويل',
             'expenses' => 'مصروفات',
+            'suppliers' => 'موردين',
             default => 'فواتير',
         };
     }

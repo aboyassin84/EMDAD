@@ -104,29 +104,31 @@
             <div><span>رقم الفاتورة</span><strong>{{ $invoice->number }}</strong></div>
             <div><span>التاريخ</span><strong>{{ $invoice->invoice_date->format('Y-m-d') }}</strong></div>
             <div><span>المشروع</span><strong>{{ $invoice->project->name ?? '—' }}</strong></div>
-            <div><span>المورد</span><strong>{{ $invoice->supplier->name ?? '—' }}</strong></div>
+            <div><span>الموردون</span><strong>{{ $invoice->suppliersLabel() }}</strong></div>
         </div>
 
         <table class="lines">
             <colgroup>
-                <col style="width:6%">
-                <col style="width:22%">
-                <col style="width:10%">
-                <col style="width:13%">
+                <col style="width:5%">
+                <col style="width:16%">
+                <col style="width:16%">
+                <col style="width:8%">
                 <col style="width:11%">
-                <col style="width:13%">
+                <col style="width:9%">
+                <col style="width:11%">
                 <col style="width:12%">
-                <col style="width:13%">
+                <col style="width:12%">
             </colgroup>
             <thead>
                 <tr>
                     <th>#</th>
+                    <th>المورد</th>
                     <th>الصنف</th>
                     <th>الكمية</th>
-                    <th>سعر الوحدة</th>
+                    <th>سعر الشراء</th>
                     <th>نسبة الربح</th>
+                    <th>إجمالي الربح</th>
                     <th>الإجمالي الأصلي</th>
-                    <th>قيمة الربح</th>
                     <th>بعد الربح</th>
                 </tr>
             </thead>
@@ -134,12 +136,13 @@
                 @foreach ($invoice->items as $line)
                     <tr>
                         <td>{{ $loop->iteration }}</td>
+                        <td>{{ $line->supplierName() }}</td>
                         <td class="item">{{ $line->item->name ?? '—' }}</td>
                         <td>@money($line->quantity)</td>
                         <td>@money($line->unit_cost)</td>
                         <td>{{ \App\Support\Money::format($line->profit_percent) }}%</td>
-                        <td>@money($line->line_cost)</td>
                         <td class="profit">@money($line->line_profit)</td>
+                        <td>@money($line->line_cost)</td>
                         <td>@money($line->line_after_profit)</td>
                     </tr>
                 @endforeach

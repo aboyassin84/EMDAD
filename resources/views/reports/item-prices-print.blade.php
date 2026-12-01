@@ -50,6 +50,12 @@
             </div>
             <div class="logo-box"><img src="{{ asset('img/emdad-logo.png') }}" alt="شعار شركة إمداد"></div>
         </div>
+        <div class="kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 12px">
+            <div style="background:#fff8e8;border:1px solid #ead9a6;border-radius:12px;padding:8px;text-align:center"><span style="display:block;font-size:11px;font-weight:800">عدد الحركات</span><strong>{{ $totals['count'] }}</strong></div>
+            <div style="background:#fff8e8;border:1px solid #ead9a6;border-radius:12px;padding:8px;text-align:center"><span style="display:block;font-size:11px;font-weight:800">الكميات</span><strong>@money($totals['qty'])</strong></div>
+            <div style="background:#fff8e8;border:1px solid #ead9a6;border-radius:12px;padding:8px;text-align:center"><span style="display:block;font-size:11px;font-weight:800">الإجمالي الأصلي</span><strong>@money($totals['cost'])</strong></div>
+            <div style="background:#fff8e8;border:1px solid #ead9a6;border-radius:12px;padding:8px;text-align:center"><span style="display:block;font-size:11px;font-weight:800">إجمالي الأرباح</span><strong>@money($totals['profit'])</strong></div>
+        </div>
         <table>
             <thead>
                 <tr>
@@ -71,7 +77,7 @@
                         <td>{{ $row->item->name ?? '—' }}</td>
                         <td>{{ optional($row->invoice?->invoice_date)->format('Y-m-d') }}</td>
                         <td>{{ $row->invoice->number ?? '—' }}</td>
-                        <td>{{ $row->invoice->supplier->name ?? '—' }}</td>
+                        <td>{{ $row->supplierName() }}</td>
                         <td>{{ $row->invoice->project->name ?? '—' }}</td>
                         <td>@money($row->quantity)</td>
                         <td>@money($row->unit_cost)</td>

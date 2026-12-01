@@ -75,11 +75,16 @@
             <div class="logo-box"><img src="{{ asset('img/emdad-logo.png') }}" alt="شعار شركة إمداد"></div>
         </div>
         <div class="seal">تقرير أرصدة الأصناف</div>
+        <div class="kpis">
+            <div><span>عدد الأصناف</span><strong>{{ $rows->count() }}</strong></div>
+            <div><span>الإجمالي الأصلي</span><strong>@money($totals['cost'])</strong></div>
+            <div><span>إجمالي الأرباح</span><strong>@money($totals['profit'])</strong></div>
+        </div>
         <div class="letter">
             <strong>السادة / الإدارة المالية </strong>
             <div>تحية طيبة وبعد،</div>
             <div>
-                نرفع إليكم هذا التقرير بإجمالي الأصناف والكميات والقيم الأصلية والأرباح
+                نرفع إليكم هذا التقرير بأرصدة الأصناف المتبقية (فواتير بلا محضر استلام أو كميات مرتجعة)
                 @if ($selectedProjects->isNotEmpty())
                     الخاصة بمشروع <span class="project-chip">{{ $selectedProjects->pluck('name')->join(' — ') }}</span>
                 @else
@@ -88,16 +93,12 @@
                 عن الفترة من <strong>{{ $from }}</strong> إلى <strong>{{ $to }}</strong>.
             </div>
         </div>
-        <div class="kpis">
-            <div><span>عدد الأصناف</span><strong>{{ $rows->count() }}</strong></div>
-            <div><span>الإجمالي الأصلي</span><strong>@money($totals['cost'])</strong></div>
-            <div><span>إجمالي الأرباح</span><strong>@money($totals['profit'])</strong></div>
-        </div>
         <table>
             <thead>
                 <tr>
                     <th>#</th>
                     <th>الصنف</th>
+                    <th>الحالة</th>
                     <th>الكمية</th>
                     <th>الإجمالي الأصلي</th>
                     <th>إجمالي الربح</th>
@@ -109,6 +110,7 @@
                     <tr>
                         <td>{{ $loop->iteration }}</td>
                         <td>{{ $row->item->name ?? '—' }}</td>
+                        <td>{{ $row->status }}</td>
                         <td>@money($row->qty_sum)</td>
                         <td>@money($row->cost_sum)</td>
                         <td>@money($row->profit_sum)</td>
@@ -116,7 +118,7 @@
                     </tr>
                 @endforeach
                 <tr class="tot">
-                    <td colspan="2">الإجمالي</td>
+                    <td colspan="3">الإجمالي</td>
                     <td>@money($totals['qty'])</td>
                     <td>@money($totals['cost'])</td>
                     <td>@money($totals['profit'])</td>

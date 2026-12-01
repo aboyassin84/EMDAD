@@ -98,6 +98,8 @@
                                 <th>الرقم</th>
                                 <th>التاريخ</th>
                                 <th>المبلغ</th>
+                                <th>المشروع</th>
+                                <th>المطالبة</th>
                                 <th>الوصف</th>
                                 <th>بواسطة</th>
                                 <th>المرفق</th>
@@ -110,6 +112,8 @@
                                     <td>{{ $deposit->number }}</td>
                                     <td>{{ $deposit->deposit_date->format('Y-m-d') }}</td>
                                     <td>@money($deposit->amount)</td>
+                                    <td>{{ $deposit->claim?->project?->name ?? '—' }}</td>
+                                    <td>{{ $deposit->claim->number ?? '—' }}</td>
                                     <td>{{ $deposit->description }}</td>
                                     <td>{{ $deposit->creator->name ?? '—' }}</td>
                                     <td>
@@ -166,6 +170,7 @@
                                     <th>النوع</th>
                                     <th>المصدر</th>
                                     <th>الرقم</th>
+                                    <th>المشروع</th>
                                     <th>البيان</th>
                                     <th>وارد</th>
                                     <th>صادر</th>
@@ -179,6 +184,7 @@
                                     <td><span class="badge bg-secondary">افتتاح</span></td>
                                     <td>رصيد</td>
                                     <td>—</td>
+                                    <td>—</td>
                                     <td>رصيد أول المدة</td>
                                     <td>—</td>
                                     <td>—</td>
@@ -189,7 +195,9 @@
                                         <td>{{ $loop->iteration }}</td>
                                         <td>{{ $row->date->format('Y-m-d') }}</td>
                                         <td>
-                                            @if ($row->direction === 'in')
+                                            @if ($row->direction === 'both')
+                                                <span class="badge bg-primary">وارد / صادر</span>
+                                            @elseif ($row->direction === 'in')
                                                 <span class="badge bg-success">وارد</span>
                                             @else
                                                 <span class="badge bg-danger">صادر</span>
@@ -197,6 +205,7 @@
                                         </td>
                                         <td>{{ $row->source }}</td>
                                         <td>{{ $row->number }}</td>
+                                        <td>{{ $row->project ?? '—' }}</td>
                                         <td class="text-start">{{ $row->description }}</td>
                                         <td>{{ $row->in > 0 ? \App\Support\Money::format($row->in) : '—' }}</td>
                                         <td>{{ $row->out > 0 ? \App\Support\Money::format($row->out) : '—' }}</td>
@@ -206,7 +215,7 @@
                             </tbody>
                             <tfoot>
                                 <tr class="fw-bold">
-                                    <td colspan="6">الإجمالي / رصيد آخر المدة</td>
+                                    <td colspan="7">الإجمالي / رصيد آخر المدة</td>
                                     <td>@money($inTotal)</td>
                                     <td>@money($outTotal)</td>
                                     <td>@money($closing)</td>

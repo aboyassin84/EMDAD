@@ -17,7 +17,7 @@ class TreasuryController extends Controller
 {
     public function index(Request $request): View
     {
-        $deposits = TreasuryDeposit::with(['creator', 'attachments'])->latest('deposit_date')->latest('id')->get();
+        $deposits = TreasuryDeposit::with(['creator', 'attachments', 'claim.project'])->latest('deposit_date')->latest('id')->get();
         $from = Period::from($request->get('from'));
         $to = Period::to($request->get('to'));
 

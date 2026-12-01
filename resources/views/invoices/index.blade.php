@@ -7,6 +7,12 @@
         <h4 class="mb-0"><i class="fas fa-file-invoice-dollar me-2"></i> فواتير الشراء</h4>
     </div>
     @include('partials.alerts')
+    @include('reports.partials.stats', ['cards' => [
+        ['label' => 'عدد الفواتير', 'value' => $invoices->count(), 'tone' => 'original'],
+        ['label' => 'الإجمالي الأصلي', 'value' => \App\Support\Money::format($invoices->sum('total_cost')), 'tone' => 'original'],
+        ['label' => 'إجمالي الأرباح', 'value' => \App\Support\Money::format($invoices->sum('total_profit')), 'tone' => 'profit'],
+        ['label' => 'بعد الربح', 'value' => \App\Support\Money::format($invoices->sum('total_after_profit')), 'tone' => 'after'],
+    ]])
 
     <form class="row g-2 mb-3 filter-bar" method="GET">
         <div class="col-md-2">
@@ -51,6 +57,7 @@
                     <th>التاريخ</th>
                     <th>المشروع</th>
                     <th>المورد</th>
+                    <th>المطالبة</th>
                     <th>الإجمالي الأصلي</th>
                     <th>الربح</th>
                     <th>بعد الربح</th>
@@ -66,7 +73,17 @@
                         <td><a href="{{ route('invoices.show', $invoice) }}">{{ $invoice->number }}</a></td>
                         <td>{{ $invoice->invoice_date->format('Y-m-d') }}</td>
                         <td>{{ $invoice->project->name ?? '—' }}</td>
-                        <td>{{ $invoice->supplier->name ?? '—' }}</td>
+                        <td>{{ $invoice->suppliersLabel() }}</td>
+                        <td>
+                            @if ($invoice->claim)
+                                <a href="{{ route('claims.show', $invoice->claim) }}">{{ $invoice->claim->number }}</a>
+                                @if ($invoice->mismatchesClaim())
+                                    <div class="small text-warning fw-bold">غير متطابق</div>
+                                @endif
+                            @else
+                                —
+                            @endif
+                        </td>
                         <td>@money($invoice->total_cost)</td>
                         <td>@money($invoice->total_profit)</td>
                         <td>@money($invoice->total_after_profit)</td>
@@ -81,6 +98,7 @@
                         <td>
                             <a class="btn btn-sm btn-info text-white" href="{{ route('invoices.show', $invoice) }}">عرض</a>
                             <a class="btn btn-sm btn-secondary" href="{{ route('invoices.print', $invoice) }}" target="_blank">طباعة</a>
+                            <a class="btn btn-sm btn-outline-dark" href="{{ route('invoices.handover', $invoice) }}" target="_blank">محضر تسليم</a>
                             @can('تعديل')
                                 @if ($invoice->isPaid())
                                     <span class="text-muted small d-block mt-1">مسددة — غير قابلة للتعديل</span>

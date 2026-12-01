@@ -5,7 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Attachment;
 use App\Models\FinancialClaim;
 use App\Models\GeneralExpense;
+use App\Models\Project;
 use App\Models\PurchaseInvoice;
+use App\Models\Category;
+use App\Models\Supplier;
 use App\Models\TreasuryDeposit;
 use App\Support\SecureUpload;
 use Illuminate\Http\RedirectResponse;
@@ -19,30 +22,39 @@ class ClaimController extends Controller
 {
     public function index(): View
     {
-        $claims = FinancialClaim::withCount(['invoices', 'expenses'])->latest('claim_date')->latest('id')->get();
+        $claims = FinancialClaim::with(['purchaseInvoice', 'project'])
+            ->withCount(['invoices', 'expenses', 'suppliers'])
+            ->latest('claim_date')
+            ->latest('id')
+            ->get();
 
         return view('claims.index', compact('claims'));
     }
 
     public function create(): View
     {
-        $invoices = PurchaseInvoice::with(['project', 'supplier'])
-            ->where('payment_status', 'unpaid')
-            ->whereDoesntHave('claimInvoices')
-            ->latest('invoice_date')
-            ->get();
-
         $expenses = GeneralExpense::query()
+            ->where('payment_status', 'unpaid')
             ->whereDoesntHave('claimExpenses')
             ->latest('expense_date')
             ->get();
 
-        return view('claims.create', compact('invoices', 'expenses'));
+        $suppliers = Supplier::with('returns')->orderBy('name')->get();
+        $projects = Project::where('is_active', true)->orderBy('name')->get();
+        $categories = Category::orderBy('name')->get();
+        $supplierClaims = FinancialClaim::query()
+            ->where('type', 'suppliers')
+            ->with('project')
+            ->latest('id')
+            ->get();
+
+        return view('claims.create', compact('expenses', 'suppliers', 'projects', 'categories', 'supplierClaims'));
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $type = $request->input('type', 'invoices');
+        SecureUpload::dropEmpty($request);
+        $type = $request->input('type', 'suppliers');
 
         if ($type === 'funding') {
             $data = $request->validate([
@@ -69,7 +81,7 @@ class ClaimController extends Controller
                     'total_after_profit' => 0,
                 ]);
 
-                SecureUpload::storeMany($request->file('attachments'), 'claims/'.$claim->id, $claim);
+                SecureUpload::storeMany($request->file('attachments'), 'claims/'.$claim->id, $claim, ['kind' => 'original_claim']);
 
                 if ($request->boolean('settle_now')) {
                     $this->settleClaim($claim, $this->receivedAmount($request, $amount));
@@ -88,13 +100,17 @@ class ClaimController extends Controller
         if ($type === 'expenses') {
             $data = $request->validate([
                 'claim_date' => ['required', 'date'],
+                'project_id' => ['required', 'exists:projects,id'],
+                'related_claim_id' => ['nullable', 'exists:financial_claims,id'],
                 'notes' => ['nullable', 'string'],
                 'expense_ids' => ['required', 'array', 'min:1'],
                 'expense_ids.*' => ['exists:general_expenses,id'],
+                'profit_percent' => ['nullable', 'numeric', 'min:0', 'max:1000'],
                 'settle_now' => ['nullable', 'boolean'],
                 'received_amount' => ['nullable', 'numeric', 'min:0.001'],
                 ...SecureUpload::rules(),
             ], [
+                'project_id.required' => 'المشروع مطلوب لمطالبة المصروفات.',
                 'expense_ids.required' => 'اختر مصروفاً واحداً على الأقل.',
             ]);
 
@@ -104,27 +120,47 @@ class ClaimController extends Controller
             }
 
             $claim = DB::transaction(function () use ($data, $expenseRows, $request) {
-                $total = (float) $expenseRows->sum('amount');
+                $percent = (float) ($data['profit_percent'] ?? 0);
+                $total = 0;
+                $profit = 0;
+                $after = 0;
                 $claim = FinancialClaim::create([
                     'number' => FinancialClaim::nextNumber(),
                     'type' => 'expenses',
+                    'project_id' => $data['project_id'],
+                    'related_claim_id' => $data['related_claim_id'] ?? null,
                     'claim_date' => $data['claim_date'],
                     'notes' => $data['notes'] ?? null,
                     'status' => 'issued',
                     'created_by' => auth()->id(),
-                    'total_cost' => $total,
+                    'total_cost' => 0,
                     'total_profit' => 0,
                     'total_after_profit' => 0,
                 ]);
 
                 foreach ($expenseRows as $expense) {
+                    $cost = (float) $expense->amount;
+                    $lineProfit = round($cost * ($percent / 100), 3);
+                    $lineAfter = round($cost + $lineProfit, 3);
+                    $total += $cost;
+                    $profit += $lineProfit;
+                    $after += $lineAfter;
                     $claim->expenses()->create([
                         'general_expense_id' => $expense->id,
-                        'frozen_amount' => $expense->amount,
+                        'frozen_amount' => $cost,
+                        'profit_percent' => $percent,
+                        'frozen_profit' => $lineProfit,
+                        'frozen_after' => $lineAfter,
                     ]);
                 }
 
-                SecureUpload::storeMany($request->file('attachments'), 'claims/'.$claim->id, $claim);
+                $claim->update([
+                    'total_cost' => $total,
+                    'total_profit' => $profit,
+                    'total_after_profit' => $after,
+                ]);
+
+                SecureUpload::storeMany($request->file('attachments'), 'claims/'.$claim->id, $claim, ['kind' => 'original_claim']);
 
                 if ($request->boolean('settle_now')) {
                     $this->settleClaim($claim, $this->receivedAmount($request, $total));
@@ -134,6 +170,61 @@ class ClaimController extends Controller
             });
 
             return redirect()->route('claims.show', $claim)->with('success', 'تم إصدار مطالبة المصروفات.');
+        }
+
+        if ($type === 'suppliers' || $request->has('supplier_lines')) {
+            $data = $request->validate([
+                'claim_date' => ['required', 'date'],
+                'project_id' => ['required', 'exists:projects,id'],
+                'notes' => ['nullable', 'string'],
+                'supplier_lines' => ['required', 'array', 'min:1'],
+                'supplier_lines.*.supplier_id' => ['required', 'exists:suppliers,id'],
+                'supplier_lines.*.description' => ['nullable', 'string', 'max:255'],
+                'supplier_lines.*.amount' => ['required', 'numeric', 'min:0.001'],
+                'expense_lines' => ['nullable', 'array'],
+                'expense_lines.*.id' => ['nullable', 'exists:general_expenses,id'],
+                'expense_lines.*.title' => ['nullable', 'string', 'max:255'],
+                'expense_lines.*.amount' => ['nullable', 'numeric', 'min:0.001'],
+                'settle_now' => ['nullable', 'boolean'],
+                ...SecureUpload::rules(),
+            ], [
+                'project_id.required' => 'المشروع مطلوب.',
+                'supplier_lines.required' => 'أضف مورداً واحداً على الأقل.',
+                'supplier_lines.*.supplier_id.required' => 'اختر المورد.',
+                'supplier_lines.*.amount.required' => 'أدخل سعر المورد المعتمد.',
+            ]);
+
+            $claim = DB::transaction(function () use ($data, $request) {
+                $claim = FinancialClaim::create([
+                    'number' => FinancialClaim::nextNumber(),
+                    'type' => 'suppliers',
+                    'project_id' => $data['project_id'],
+                    'claim_date' => $data['claim_date'],
+                    'notes' => $data['notes'] ?? null,
+                    'status' => 'issued',
+                    'created_by' => auth()->id(),
+                    'total_cost' => 0,
+                    'total_profit' => 0,
+                    'total_after_profit' => 0,
+                ]);
+
+                $this->syncSupplierLines($claim, $data['supplier_lines']);
+                $this->syncExpenseLines($claim, $data['expense_lines'] ?? []);
+                $this->storeClaimKindFiles($request, $claim, 'original_claim');
+                $this->storeSupplierClaimFiles($request, $claim);
+
+                if ($request->boolean('settle_now')) {
+                    $this->settleClaim($claim, $this->receivedAmount($request, (float) $claim->total_cost));
+                }
+
+                return $claim;
+            });
+
+            $message = $request->boolean('settle_now')
+                ? 'تم إصدار مطالبة الموردين وتسجيل الاستلام في الخزينة.'
+                : 'تم إصدار مطالبة الموردين. اطبعها للإدارة ثم أكّد الاستلام بعد تحصيل المبلغ.';
+
+            return redirect()->route('claims.show', $claim)->with('success', $message);
         }
 
         $data = $request->validate([
@@ -207,14 +298,22 @@ class ClaimController extends Controller
 
     public function show(FinancialClaim $claim): View
     {
-        $claim->load(['invoices.invoice.project', 'invoices.invoice.supplier', 'expenses.expense', 'attachments', 'creator', 'deposit']);
+        $claim->load(['project', 'invoices.invoice.project', 'invoices.invoice.supplier', 'invoices.invoice.items.supplier', 'purchaseInvoice', 'suppliers.supplier', 'expenses.expense', 'attachments.supplier', 'creator', 'deposit', 'relatedClaim', 'purchaseInvoice.attachments']);
 
         return view('claims.show', compact('claim'));
     }
 
+    public function documents(FinancialClaim $claim): View
+    {
+        $claim->load(['project', 'suppliers.supplier', 'attachments.supplier', 'purchaseInvoice.attachments']);
+        $gaps = $claim->attachmentGaps();
+
+        return view('claims.documents', compact('claim', 'gaps'));
+    }
+
     public function print(FinancialClaim $claim): View
     {
-        $claim->load(['invoices.invoice.project', 'invoices.invoice.supplier', 'expenses.expense', 'creator']);
+        $claim->load(['project', 'invoices.invoice.project', 'invoices.invoice.supplier', 'invoices.invoice.items.supplier', 'suppliers.supplier', 'expenses.expense', 'creator', 'relatedClaim']);
 
         return view('claims.print', compact('claim'));
     }
@@ -225,13 +324,21 @@ class ClaimController extends Controller
             return back()->with('error', 'المطالبة مسددة مسبقاً.');
         }
 
+        SecureUpload::dropEmpty($request);
+
         $data = $request->validate([
             'received_amount' => ['required', 'numeric', 'min:0.001'],
+            ...SecureUpload::rules(),
         ], [
             'received_amount.required' => 'المبلغ المستلم مطلوب.',
         ]);
 
-        DB::transaction(function () use ($claim, $data) {
+        DB::transaction(function () use ($claim, $data, $request) {
+            $this->storeClaimKindFiles($request, $claim, 'transfer');
+            $this->storeClaimKindFiles($request, $claim, 'signed_handover', 'handover_files');
+            if ($request->hasFile('handover_files')) {
+                $this->markClaimGoodsHandedOver($claim);
+            }
             $this->settleClaim($claim, (float) $data['received_amount']);
         });
 
@@ -249,8 +356,18 @@ class ClaimController extends Controller
     {
         $claim->load(['invoices.invoice', 'expenses.expense']);
 
-        foreach ($claim->invoices as $row) {
-            $row->invoice?->update([
+        if ($claim->isInvoices()) {
+            foreach ($claim->invoices as $row) {
+                $row->invoice?->update([
+                    'payment_status' => 'paid',
+                    'paid_at' => now(),
+                ]);
+            }
+        }
+
+        $claim->load('purchaseInvoice');
+        if ($claim->purchaseInvoice && ! $claim->purchaseInvoice->isPaid()) {
+            $claim->purchaseInvoice->update([
                 'payment_status' => 'paid',
                 'paid_at' => now(),
             ]);
@@ -279,13 +396,196 @@ class ClaimController extends Controller
 
     public function destroy(FinancialClaim $claim): RedirectResponse
     {
-        if ($claim->isSettled()) {
-            return back()->with('error', 'لا يمكن حذف مطالبة مسددة.');
+        if ($claim->isSettled() || $claim->purchaseInvoice()->exists()) {
+            return back()->with('error', 'لا يمكن حذف مطالبة مسددة أو مرتبطة بفاتورة.');
         }
 
         $claim->delete();
 
         return redirect()->route('claims.index')->with('success', 'تم حذف المطالبة.');
+    }
+
+    public function storeAttachments(Request $request, FinancialClaim $claim): RedirectResponse
+    {
+        SecureUpload::dropEmpty($request);
+
+        $request->validate(SecureUpload::rules(), [
+            'attachments.required' => 'اختر صورة التحويل أو المرفق.',
+        ]);
+
+        $kind = $request->input('kind', 'transfer');
+        if (! in_array($kind, ['transfer', 'signed_handover', 'original_claim', 'invoice_copy'], true)) {
+            $kind = 'transfer';
+        }
+
+        $this->storeSupplierClaimFiles($request, $claim);
+        $this->storeClaimKindFiles($request, $claim, $kind);
+        $this->storeClaimKindFiles($request, $claim, 'signed_handover', 'handover_files');
+        if ($kind === 'signed_handover' || $request->hasFile('handover_files')) {
+            $this->markClaimGoodsHandedOver($claim);
+        }
+
+        if (! $request->hasFile('attachments') && ! $request->hasFile('handover_files') && ! $request->hasFile('supplier_files')) {
+            return back()->with('error', 'اختر ملفاً للرفع.');
+        }
+
+        return back()->with('success', 'تم رفع المرفقات.');
+    }
+
+    public function updateSuppliers(Request $request, FinancialClaim $claim): RedirectResponse
+    {
+        if (! $claim->canEditSuppliers()) {
+            return back()->with('error', 'لا يمكن تعديل موردي مطالبة مرتبطة بفاتورة.');
+        }
+
+        $data = $request->validate([
+            'supplier_lines' => ['required', 'array', 'min:1'],
+            'supplier_lines.*.id' => ['nullable', 'exists:financial_claim_suppliers,id'],
+            'supplier_lines.*.supplier_id' => ['required', 'exists:suppliers,id'],
+            'supplier_lines.*.description' => ['nullable', 'string', 'max:255'],
+            'supplier_lines.*.amount' => ['required', 'numeric', 'min:0.001'],
+        ]);
+
+        DB::transaction(function () use ($claim, $data) {
+            $keep = [];
+            foreach ($data['supplier_lines'] as $line) {
+                $supplier = Supplier::findOrFail($line['supplier_id']);
+                $row = ! empty($line['id'])
+                    ? $claim->suppliers()->whereKey($line['id'])->first()
+                    : null;
+                $payload = $this->supplierLinePayload($supplier, $line, $row);
+                if ($row) {
+                    $row->update($payload);
+                    $keep[] = $row->id;
+                } else {
+                    $keep[] = $claim->suppliers()->create($payload)->id;
+                }
+            }
+            $claim->suppliers()->whereNotIn('id', $keep)->delete();
+            $claim->refreshTotals();
+        });
+
+        return back()->with('success', 'تم تحديث موردي المطالبة.');
+    }
+
+    public function destroySupplier(FinancialClaim $claim, $supplierLine): RedirectResponse
+    {
+        if (! $claim->canEditSuppliers()) {
+            return back()->with('error', 'لا يمكن حذف مورد من مطالبة مرتبطة بفاتورة.');
+        }
+
+        $row = $claim->suppliers()->whereKey($supplierLine)->firstOrFail();
+        $row->delete();
+        $claim->refreshTotals();
+
+        return back()->with('success', 'تم حذف المورد من المطالبة.');
+    }
+
+    private function syncSupplierLines(FinancialClaim $claim, array $lines): void
+    {
+        $remaining = [];
+        foreach ($lines as $line) {
+            $supplier = Supplier::findOrFail($line['supplier_id']);
+            $left = $remaining[$supplier->id] ?? $supplier->creditBalance();
+            $claim->suppliers()->create($this->supplierLinePayload($supplier, $line, null, $left));
+            $remaining[$supplier->id] = $left - min($left, (float) $line['amount']);
+        }
+        $claim->refreshTotals();
+    }
+
+    private function syncExpenseLines(FinancialClaim $claim, array $lines): void
+    {
+        foreach ($lines as $line) {
+            $expense = null;
+            if (! empty($line['id'])) {
+                $expense = GeneralExpense::query()
+                    ->whereKey($line['id'])
+                    ->where('payment_status', 'unpaid')
+                    ->whereDoesntHave('claimExpenses')
+                    ->first();
+            } elseif (! empty($line['title']) && isset($line['amount']) && (float) $line['amount'] > 0) {
+                $expense = GeneralExpense::create([
+                    'number' => GeneralExpense::nextNumber(),
+                    'expense_date' => $claim->claim_date->toDateString(),
+                    'title' => $line['title'],
+                    'amount' => $line['amount'],
+                    'payment_status' => 'unpaid',
+                    'created_by' => auth()->id(),
+                ]);
+            }
+
+            if (! $expense) {
+                continue;
+            }
+
+            $cost = (float) $expense->amount;
+            $claim->expenses()->create([
+                'general_expense_id' => $expense->id,
+                'frozen_amount' => $cost,
+                'profit_percent' => 0,
+                'frozen_profit' => 0,
+                'frozen_after' => $cost,
+            ]);
+        }
+
+        $claim->refreshTotals();
+    }
+
+    private function supplierLinePayload(Supplier $supplier, array $line, $existing = null, ?float $remainingCredit = null): array
+    {
+        $amount = (float) $line['amount'];
+        $available = $remainingCredit ?? ($supplier->creditBalance() + (float) ($existing?->credit_applied ?? 0));
+        $credit = min(max(0, $available), $amount);
+
+        return [
+            'supplier_id' => $supplier->id,
+            'supplier_name' => $supplier->name,
+            'beneficiary_name' => $supplier->beneficiary_name,
+            'bank_name' => $supplier->bank_name,
+            'account_number' => $supplier->account_number,
+            'description' => $line['description'] ?? null,
+            'amount' => $amount,
+            'credit_applied' => $credit,
+        ];
+    }
+
+    private function markClaimGoodsHandedOver(FinancialClaim $claim): void
+    {
+        $claim->loadMissing(['purchaseInvoice', 'invoices.invoice']);
+        $claim->purchaseInvoice?->markHandedOver();
+        foreach ($claim->invoices as $row) {
+            $row->invoice?->markHandedOver();
+        }
+    }
+
+    private function storeClaimKindFiles(Request $request, FinancialClaim $claim, string $kind, string $input = 'attachments'): void
+    {
+        $files = $request->file($input);
+        SecureUpload::storeMany(is_array($files) ? $files : null, 'claims/'.$claim->id, $claim, ['kind' => $kind]);
+    }
+
+    private function storeSupplierClaimFiles(Request $request, FinancialClaim $claim): void
+    {
+        $bags = $request->file('supplier_files', []);
+        if (! is_array($bags)) {
+            return;
+        }
+        $kinds = ['invoice' => 'invoice_copy', 'transfer' => 'transfer'];
+        foreach ($bags as $supplierId => $filesByKind) {
+            $supplierId = (int) $supplierId;
+            if ($supplierId < 1 || ! is_array($filesByKind)) {
+                continue;
+            }
+            foreach ($kinds as $input => $kind) {
+                $files = $filesByKind[$input] ?? null;
+                SecureUpload::storeMany(
+                    is_array($files) ? $files : null,
+                    'claims/'.$claim->id.'/suppliers/'.$supplierId,
+                    $claim,
+                    ['kind' => $kind, 'supplier_id' => $supplierId]
+                );
+            }
+        }
     }
 
     public function destroyAttachment(FinancialClaim $claim, Attachment $attachment): RedirectResponse
