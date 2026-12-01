@@ -94,9 +94,32 @@
 
         <div class="tab-pane fade" id="tab-expense-history">
             <div class="emdad-panel">
-                <div class="emdad-panel-head">سجل المصروفات</div>
+                <div class="emdad-panel-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span>سجل المصروفات</span>
+                    <a class="btn btn-sm btn-warning" target="_blank" href="{{ route('expenses.print', ['from' => $from, 'to' => $to]) }}">
+                        <i class="fas fa-print"></i> طباعة السجل
+                    </a>
+                </div>
                 <div class="p-3">
-                    <table class="table table-bordered table-striped text-center DataTable">
+                    <form method="GET" action="{{ route('expenses.index') }}" class="row g-2 align-items-end mb-3" data-no-confirm>
+                        <input type="hidden" name="tab" value="history">
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">من تاريخ</label>
+                            <input type="date" name="from" class="form-control" value="{{ $from }}" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">إلى تاريخ</label>
+                            <input type="date" name="to" class="form-control" value="{{ $to }}" required>
+                        </div>
+                        <div class="col-md-3">
+                            <button class="btn btn-primary">عرض الفترة</button>
+                        </div>
+                    </form>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6"><div class="kpi-mini">إجمالي الفترة <strong>@money($periodTotal)</strong></div></div>
+                        <div class="col-md-6"><div class="kpi-mini out">المصروف من الخزينة خلال الفترة <strong>@money($periodPaid)</strong></div></div>
+                    </div>
+                    <table class="table table-bordered table-striped text-center DataTable emdad-table">
                         <thead class="table-dark">
                             <tr>
                                 <th>#</th>

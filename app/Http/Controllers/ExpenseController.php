@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Attachment;
 use App\Models\GeneralExpense;
+use App\Support\Period;
 use App\Support\SecureUpload;
 use App\Support\Treasury;
 use Illuminate\Http\RedirectResponse;
@@ -15,14 +16,46 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ExpenseController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        $expenses = GeneralExpense::with(['creator', 'attachments'])->latest('expense_date')->latest('id')->get();
+        $from = Period::from($request->get('from'));
+        $to = Period::to($request->get('to'));
+
+        $expenses = GeneralExpense::with(['creator', 'attachments'])
+            ->whereDate('expense_date', '>=', $from)
+            ->whereDate('expense_date', '<=', $to)
+            ->latest('expense_date')
+            ->latest('id')
+            ->get();
 
         return view('expenses.index', [
             'expenses' => $expenses,
+            'from' => $from,
+            'to' => $to,
+            'periodTotal' => \App\Support\Money::round($expenses->sum('amount')),
+            'periodPaid' => \App\Support\Money::round($expenses->where('payment_status', 'paid')->sum('amount')),
             'balance' => Treasury::balance(),
             'paidTotal' => Treasury::paidExpensesTotal(),
+        ]);
+    }
+
+    public function print(Request $request): View
+    {
+        $from = Period::from($request->get('from'));
+        $to = Period::to($request->get('to'));
+        $expenses = GeneralExpense::query()
+            ->whereDate('expense_date', '>=', $from)
+            ->whereDate('expense_date', '<=', $to)
+            ->latest('expense_date')
+            ->latest('id')
+            ->get();
+
+        return view('expenses.print', [
+            'expenses' => $expenses,
+            'from' => $from,
+            'to' => $to,
+            'periodTotal' => \App\Support\Money::round($expenses->sum('amount')),
+            'periodPaid' => \App\Support\Money::round($expenses->where('payment_status', 'paid')->sum('amount')),
         ]);
     }
 

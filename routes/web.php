@@ -53,6 +53,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('claims', ClaimController::class)->except(['edit', 'update']);
 
     Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+    Route::get('/expenses/print', [ExpenseController::class, 'print'])->name('expenses.print');
     Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
     Route::post('/expenses/{expense}/pay', [ExpenseController::class, 'pay'])->name('expenses.pay');
     Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
