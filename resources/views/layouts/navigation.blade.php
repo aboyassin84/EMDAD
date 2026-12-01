@@ -93,25 +93,31 @@
         </li>
         @endcanany
 
-        @can('reports.view')
+        @canany(['reports_project.view', 'reports_invoices.view', 'reports_items.view'])
         <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle click-only-dropdown" href="#" role="button" aria-expanded="false">
                 <i class="fas fa-chart-pie me-2 nav-ico ico-report"></i>
                 <span class="sidebar-text">التقارير</span>
             </a>
             <ul class="dropdown-menu">
+                @can('reports_project.view')
                 <li><a class="dropdown-item {{ Route::is('reports.project*') ? 'active' : '' }}" href="{{ route('reports.project') }}">
                     <i class="fas fa-diagram-project me-2 nav-ico ico-report"></i> تقرير المشروع
                 </a></li>
+                @endcan
+                @can('reports_invoices.view')
                 <li><a class="dropdown-item {{ Route::is('reports.invoices') || Route::is('reports.invoice-profit*') ? 'active' : '' }}" href="{{ route('reports.invoices') }}">
                     <i class="fas fa-file-invoice me-2 nav-ico ico-list"></i> تقارير الفواتير
                 </a></li>
+                @endcan
+                @can('reports_items.view')
                 <li><a class="dropdown-item {{ Route::is('reports.item-*') ? 'active' : '' }}" href="{{ route('reports.item-balances') }}">
                     <i class="fas fa-boxes-stacked me-2 nav-ico ico-in"></i> تقارير الأصناف
                 </a></li>
+                @endcan
             </ul>
         </li>
-        @endcan
+        @endcanany
 
         <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle click-only-dropdown" href="#" id="userDropdown" role="button" aria-expanded="false">

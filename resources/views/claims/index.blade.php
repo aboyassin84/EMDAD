@@ -73,7 +73,7 @@
                                 <a class="btn btn-sm btn-info text-white" href="{{ route('claims.show', $claim) }}">عرض</a>
                                 <a class="btn btn-sm btn-outline-dark" href="{{ route('claims.documents', $claim) }}">مستندات</a>
                                 <a class="btn btn-sm btn-warning" href="{{ route('claims.print', $claim) }}" target="_blank">طباعة</a>
-                                @can('إضافة')
+                                @can('purchase_invoices.create')
                                     @if ($claim->isSuppliers() && $claim->isSettled() && ! $claim->purchaseInvoice)
                                         <a class="btn btn-sm btn-primary" href="{{ route('invoices.create', ['claim' => $claim->id]) }}">فاتورة</a>
                                     @endif

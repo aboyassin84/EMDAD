@@ -31,7 +31,7 @@ return [
     'specials' => [],
 
     'public' => [
-        'dashboard', 'login', 'logout',
+        'dashboard', 'dashboard.print', 'login', 'logout',
         'profile.edit', 'profile.update', 'profile.destroy',
         'password.*', 'verification.*',
         'sanctum.csrf-cookie',
@@ -69,7 +69,7 @@ return [
             'routes' => ['invoices.*', 'quick.*'],
         ],
         'claims' => [
-            'label' => 'المطالبات المالية', 'group' => 'المالية',
+            'label' => 'المطالبات والمستندات', 'group' => 'المالية',
             'actions' => ['create', 'update'],
             'controllers' => ['ClaimController'],
             'routes' => ['claims.*'],
@@ -86,11 +86,30 @@ return [
             'controllers' => ['ExpenseController'],
             'routes' => ['expenses.*'],
         ],
-        'reports' => [
-            'label' => 'التقارير', 'group' => 'التقارير',
+        'reports_project' => [
+            'label' => 'تقرير المشروع', 'group' => 'التقارير',
             'actions' => [],
-            'controllers' => ['ReportController', 'DashboardController'],
-            'routes' => ['reports.*'],
+            'controllers' => [],
+            'routes' => ['reports.project', 'reports.project.*'],
+            'legacy' => ['reports.view' => ['view']],
+        ],
+        'reports_invoices' => [
+            'label' => 'تقارير الفواتير', 'group' => 'التقارير',
+            'actions' => [],
+            'controllers' => [],
+            'routes' => ['reports.invoices', 'reports.invoice-profit', 'reports.invoice-profit.*', 'reports.selected'],
+            'legacy' => ['reports.view' => ['view']],
+        ],
+        'reports_items' => [
+            'label' => 'تقارير الأصناف', 'group' => 'التقارير',
+            'actions' => [],
+            'controllers' => [],
+            'routes' => [
+                'reports.item-profit', 'reports.item-profit.*',
+                'reports.item-balances', 'reports.item-balances.*',
+                'reports.item-prices', 'reports.item-prices.*',
+            ],
+            'legacy' => ['reports.view' => ['view']],
         ],
         'users' => [
             'label' => 'المستخدمين', 'group' => 'النظام',

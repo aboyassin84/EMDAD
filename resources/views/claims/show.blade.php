@@ -14,7 +14,7 @@
                     <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#settleModal">تأكيد الاستلام</button>
                 @endunless
             @endcan
-            @can('إضافة')
+            @can('purchase_invoices.create')
                 @if ($claim->isSuppliers() && $claim->isSettled() && ! $claim->purchaseInvoice)
                     <a href="{{ route('invoices.create', ['claim' => $claim->id]) }}" class="btn btn-primary btn-sm">إضافة فاتورة هذه المطالبة</a>
                 @endif

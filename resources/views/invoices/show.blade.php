@@ -8,9 +8,11 @@
         <h4 class="mb-0">فاتورة {{ $invoice->number }}</h4>
         <div class="d-flex gap-2 align-items-center">
             <a href="{{ route('invoices.print', $invoice) }}" target="_blank" class="btn btn-warning btn-sm">طباعة</a>
-            @if ($invoice->claim)
-                <a href="{{ route('claims.documents', $invoice->claim) }}" class="btn btn-outline-light btn-sm">مستندات المطالبة</a>
-            @endif
+            @can('claims.view')
+                @if ($invoice->claim)
+                    <a href="{{ route('claims.documents', $invoice->claim) }}" class="btn btn-outline-light btn-sm">مستندات المطالبة</a>
+                @endif
+            @endcan
             <a href="{{ route('invoices.handover', $invoice) }}" target="_blank" class="btn btn-outline-warning btn-sm">محضر التسليم والاستلام</a>
             @can('تعديل')
                 @if ($invoice->isPaid())

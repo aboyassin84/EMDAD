@@ -26,6 +26,7 @@
     </div>
     @include('partials.alerts')
 
+    @can('claims.view')
     @if (($followUps ?? collect())->isNotEmpty())
         <div class="dash-tasks">
             <div class="dash-tasks-head">
@@ -42,7 +43,7 @@
                     </div>
                     <div class="d-flex flex-wrap gap-2">
                         <a class="btn btn-sm btn-outline-dark" href="{{ route('claims.documents', $row->claim) }}">المستندات</a>
-                        @can('إضافة')
+                        @can('purchase_invoices.create')
                             @if ($row->claim->isSuppliers() && $row->claim->isSettled() && ! $row->claim->purchaseInvoice)
                                 <a class="btn btn-sm btn-primary" href="{{ route('invoices.create', ['claim' => $row->claim->id]) }}">فاتورة</a>
                             @endif
@@ -52,8 +53,10 @@
             @endforeach
         </div>
     @endif
+    @endcan
 
     <div class="row g-3 mb-4">
+        @can('treasury.view')
         <div class="col-xl-4 col-md-6">
             <div class="card kpi-card kpi-navy h-100">
                 <div class="card-body">
@@ -63,6 +66,8 @@
                 </div>
             </div>
         </div>
+        @endcan
+        @can('purchase_invoices.view')
         <div class="col-xl-4 col-md-6">
             <div class="card kpi-card kpi-olive h-100">
                 <div class="card-body">
@@ -81,6 +86,8 @@
                 </div>
             </div>
         </div>
+        @endcan
+        @can('claims.view')
         <div class="col-xl-4 col-md-6">
             <div class="card kpi-card kpi-slate h-100">
                 <div class="card-body">
@@ -90,6 +97,8 @@
                 </div>
             </div>
         </div>
+        @endcan
+        @can('purchase_invoices.view')
         <div class="col-xl-4 col-md-6">
             <div class="card kpi-card kpi-cream h-100">
                 <div class="card-body">
@@ -107,9 +116,11 @@
                 </div>
             </div>
         </div>
+        @endcan
     </div>
 
     <div class="row g-3">
+        @can('purchase_invoices.view')
         <div class="col-lg-7">
             <div class="emdad-panel h-100">
                 <div class="emdad-panel-head"><i class="fas fa-clock-rotate-left me-1"></i> آخر الفواتير</div>
@@ -132,7 +143,7 @@
                                     <td>{{ $loop->iteration }}</td>
                                     <td>
                                         <a href="{{ route('invoices.show', $invoice) }}">{{ $invoice->number }}</a>
-                                        @can('تعديل')
+                                        @can('purchase_invoices.update')
                                             @unless ($invoice->isPaid())
                                                 <a class="btn btn-sm btn-warning py-0 ms-1" href="{{ route('invoices.edit', $invoice) }}">تعديل</a>
                                             @endunless
@@ -158,7 +169,9 @@
                 </div>
             </div>
         </div>
+        @endcan
         <div class="col-lg-5">
+            @can('purchase_invoices.view')
             <div class="emdad-panel mb-3">
                 <div class="emdad-panel-head"><i class="fas fa-hourglass-half me-1"></i> مطالبات مستقبلية</div>
                 <div class="table-responsive">
@@ -186,6 +199,8 @@
                     </table>
                 </div>
             </div>
+            @endcan
+            @can('treasury.view')
             <div class="emdad-panel">
                 <div class="emdad-panel-head"><i class="fas fa-arrow-down me-1"></i> آخر الإيداعات</div>
                 <div class="table-responsive">
@@ -213,6 +228,7 @@
                     </table>
                 </div>
             </div>
+            @endcan
         </div>
     </div>
 </div>

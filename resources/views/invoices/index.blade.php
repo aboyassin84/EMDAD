@@ -76,7 +76,11 @@
                         <td>{{ $invoice->suppliersLabel() }}</td>
                         <td>
                             @if ($invoice->claim)
-                                <a href="{{ route('claims.show', $invoice->claim) }}">{{ $invoice->claim->number }}</a>
+                                @can('claims.view')
+                                    <a href="{{ route('claims.show', $invoice->claim) }}">{{ $invoice->claim->number }}</a>
+                                @else
+                                    {{ $invoice->claim->number }}
+                                @endcan
                                 @if ($invoice->mismatchesClaim())
                                     <div class="small text-warning fw-bold">غير متطابق</div>
                                 @endif

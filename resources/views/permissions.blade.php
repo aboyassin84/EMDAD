@@ -14,7 +14,7 @@
     <div class="alert text-white text-center fw-bold bg-dark mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
         <div class="text-end flex-grow-1">
             <h4 class="mb-0"><i class="fas fa-lock me-2"></i> إدارة الصلاحيات</h4>
-            <div class="small mt-1 opacity-75 fw-normal">لكل شاشة صلاحية عرض وإضافة وتعديل. الحذف يتبع التعديل، والطباعة تتبع العرض.</div>
+            <div class="small mt-1 opacity-75 fw-normal">كل صفحة لها صلاحياتها: البيانات، الفواتير، المطالبات والمستندات، الخزينة، المصروفات، وتقارير المشروع والفواتير والأصناف. الحذف يتبع التعديل، والطباعة تتبع العرض.</div>
         </div>
         <span class="badge bg-warning text-dark px-3 py-2 rounded-pill"><i class="fas fa-users me-1"></i> {{ $users->count() }} مستخدم</span>
     </div>
