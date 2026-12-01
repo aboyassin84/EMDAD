@@ -1,0 +1,85 @@
+<?php
+
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\ClaimController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\ItemController;
+use App\Http\Controllers\PermissionController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\PurchaseInvoiceController;
+use App\Http\Controllers\QuickStoreController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\TreasuryController;
+use App\Http\Controllers\UserController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', function () {
+    return auth()->check()
+        ? redirect()->route('dashboard')
+        : redirect()->route('login');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/print', [DashboardController::class, 'print'])->name('dashboard.print');
+
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    Route::resource('projects', ProjectController::class)->except(['show', 'create', 'edit']);
+    Route::resource('suppliers', SupplierController::class)->except(['show', 'create', 'edit']);
+    Route::get('/suppliers/{supplier}/purchases', [SupplierController::class, 'purchases'])->name('suppliers.purchases');
+    Route::resource('categories', CategoryController::class)->except(['show', 'create', 'edit']);
+    Route::resource('items', ItemController::class)->except(['show', 'create', 'edit']);
+    Route::get('/items/{item}/prices', [ItemController::class, 'prices'])->name('items.prices');
+
+    Route::post('/quick/suppliers', [QuickStoreController::class, 'supplier'])->name('quick.suppliers');
+    Route::post('/quick/categories', [QuickStoreController::class, 'category'])->name('quick.categories');
+    Route::post('/quick/items', [QuickStoreController::class, 'item'])->name('quick.items');
+
+    Route::get('/invoices/{invoice}/print', [PurchaseInvoiceController::class, 'print'])->name('invoices.print');
+    Route::delete('/invoices/{invoice}/attachments/{attachment}', [PurchaseInvoiceController::class, 'destroyAttachment'])->name('invoices.attachments.destroy');
+    Route::get('/invoices/{invoice}/attachments/{attachment}', [PurchaseInvoiceController::class, 'downloadAttachment'])->name('invoices.attachments.download');
+    Route::resource('invoices', PurchaseInvoiceController::class);
+
+    Route::get('/claims/{claim}/print', [ClaimController::class, 'print'])->name('claims.print');
+    Route::post('/claims/{claim}/settle', [ClaimController::class, 'settle'])->name('claims.settle');
+    Route::delete('/claims/{claim}/attachments/{attachment}', [ClaimController::class, 'destroyAttachment'])->name('claims.attachments.destroy');
+    Route::get('/claims/{claim}/attachments/{attachment}', [ClaimController::class, 'downloadAttachment'])->name('claims.attachments.download');
+    Route::resource('claims', ClaimController::class)->except(['edit', 'update']);
+
+    Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+    Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
+    Route::post('/expenses/{expense}/pay', [ExpenseController::class, 'pay'])->name('expenses.pay');
+    Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
+    Route::get('/expenses/{expense}/attachments/{attachment}', [ExpenseController::class, 'downloadAttachment'])->name('expenses.attachments.download');
+
+    Route::get('/treasury', [TreasuryController::class, 'index'])->name('treasury.index');
+    Route::get('/treasury/movements/print', [TreasuryController::class, 'movementsPrint'])->name('treasury.movements.print');
+    Route::post('/treasury', [TreasuryController::class, 'store'])->name('treasury.store');
+    Route::delete('/treasury/{deposit}', [TreasuryController::class, 'destroy'])->name('treasury.destroy');
+    Route::delete('/treasury/{deposit}/attachments/{attachment}', [TreasuryController::class, 'destroyAttachment'])->name('treasury.attachments.destroy');
+    Route::get('/treasury/{deposit}/attachments/{attachment}', [TreasuryController::class, 'downloadAttachment'])->name('treasury.attachments.download');
+
+    Route::get('/reports/item-profit', [ReportController::class, 'itemProfit'])->name('reports.item-profit');
+    Route::get('/reports/invoice-profit', [ReportController::class, 'invoiceProfit'])->name('reports.invoice-profit');
+    Route::match(['get', 'post'], '/reports/selected', [ReportController::class, 'selected'])->name('reports.selected');
+    Route::get('/reports/invoices', [ReportController::class, 'invoices'])->name('reports.invoices');
+    Route::get('/reports/item-balances', [ReportController::class, 'itemBalances'])->name('reports.item-balances');
+    Route::get('/reports/item-balances/print', [ReportController::class, 'itemBalancesPrint'])->name('reports.item-balances.print');
+    Route::get('/reports/item-prices', [ReportController::class, 'itemPrices'])->name('reports.item-prices');
+    Route::get('/reports/item-prices/print', [ReportController::class, 'itemPricesPrint'])->name('reports.item-prices.print');
+
+    Route::get('/users', [UserController::class, 'index'])->name('users.index');
+    Route::post('/users/{id}/status', [UserController::class, 'updateStatus'])->name('users.updateStatus');
+
+    Route::get('/permissions', [PermissionController::class, 'index'])->name('permissions.index');
+    Route::get('/permissions/user/{user}', [PermissionController::class, 'getUserPermissions'])->name('permissions.user');
+    Route::put('/permissions/user/{user}', [PermissionController::class, 'updateUserPermissions'])->name('permissions.update-user');
+});
+
+require __DIR__.'/auth.php';

@@ -1,0 +1,156 @@
+:root {
+    --sb-open: 250px;
+    --sb-closed: 70px;
+    --topbar-h: 62px;
+    --brand-navy: #1a2029;
+    --brand-navy-2: #2a3340;
+    --brand-gold: #d4a856;
+    --brand-gold-soft: #f0d39a;
+    --brand-gold-deep: #b88a33;
+}
+
+body.app-body {
+    padding-top: var(--topbar-h);
+    padding-right: var(--sb-open);
+    padding-left: 16px;
+    transition: padding-right .3s ease;
+}
+
+html.sb-collapsed body.app-body {
+    padding-right: var(--sb-closed);
+}
+
+.app-topbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: var(--sb-open);
+    height: var(--topbar-h);
+    z-index: 1030;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 16px;
+    padding: 0 18px;
+    background: #1a2029;
+    color: #fff;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, .35);
+    transition: right .3s ease;
+    font-family: 'Cairo', sans-serif;
+}
+
+html.sb-collapsed .app-topbar { right: var(--sb-closed); }
+
+.app-topbar::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--brand-gold-deep), var(--brand-gold), var(--brand-gold-soft), var(--brand-gold), transparent);
+}
+
+.tb-start, .tb-end { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tb-end { justify-content: flex-end; }
+.tb-center { display: flex; justify-content: center; min-width: 0; }
+
+.tb-icon-btn {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, .22);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .12);
+    color: #fff;
+    font-size: 17px;
+}
+
+.tb-icon-btn:hover { border-color: var(--brand-gold-soft); color: var(--brand-gold-soft); }
+
+.tb-heading { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.tb-section { font-size: 12px; font-weight: 700; color: var(--brand-gold-soft); }
+.tb-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tb-search {
+    width: min(460px, 100%);
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 42px;
+    padding: 0 6px 0 16px;
+    border: 1.5px solid rgba(212, 168, 86, .55);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .07);
+    color: rgba(255, 255, 255, .75);
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.tb-search i {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--brand-gold-soft), var(--brand-gold) 45%, var(--brand-gold-deep));
+    color: #111;
+}
+
+.tb-search-label { flex: 1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-search kbd {
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, .18);
+    font-size: 11px;
+    direction: ltr;
+}
+
+.tb-logout {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: #dc2626;
+    color: #fff;
+    font-weight: 700;
+}
+
+.sb-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1035;
+    background: rgba(4, 12, 24, .5);
+}
+.sb-backdrop[hidden] { display: none; }
+
+@media (max-width: 991.98px) {
+    .app-topbar { grid-template-columns: auto 1fr auto; }
+    .tb-search-label, .tb-logout span, .tb-search kbd { display: none; }
+    .tb-search { width: 42px; padding: 0; justify-content: center; border-radius: 50%; }
+    .tb-logout { width: 40px; padding: 0; justify-content: center; }
+}
+
+@media (max-width: 768px) {
+    body.app-body, html.sb-collapsed body.app-body { padding-right: 0; }
+    .app-topbar, html.sb-collapsed .app-topbar { right: 0; }
+}
+
+@media print {
+    .app-topbar, .sb-backdrop { display: none !important; }
+    body.app-body, html.sb-collapsed body.app-body { padding: 0 !important; }
+}

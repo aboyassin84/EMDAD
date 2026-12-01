@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\PurchaseInvoiceItem;
+use App\Models\Supplier;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class SupplierController extends Controller
+{
+    public function index(): View
+    {
+        $suppliers = Supplier::withCount('invoices')->latest()->get();
+
+        return view('suppliers', compact('suppliers'));
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validated($request);
+        $data['created_by'] = auth()->id();
+        Supplier::create($data);
+
+        return back()->with('success', 'تم إضافة المورد بنجاح');
+    }
+
+    public function update(Request $request, Supplier $supplier): RedirectResponse
+    {
+        $supplier->update($this->validated($request, $supplier->id));
+
+        return back()->with('success', 'تم تعديل المورد بنجاح');
+    }
+
+    public function purchases(Supplier $supplier): JsonResponse
+    {
+        $lines = PurchaseInvoiceItem::query()
+            ->whereHas('invoice', fn ($query) => $query->where('supplier_id', $supplier->id))
+            ->with('item')
+            ->get();
+
+        $items = $lines->groupBy('item_id')->map(function ($group) {
+            $item = $group->first()->item;
+
+            return [
+                'item_id' => $item?->id,
+                'name' => $item?->name ?? '—',
+                'qty' => round((float) $group->sum('quantity'), 3),
+                'cost' => round((float) $group->sum('line_cost'), 3),
+                'after' => round((float) $group->sum('line_after_profit'), 3),
+                'invoices' => $group->count(),
+            ];
+        })->values();
+
+        return response()->json([
+            'supplier' => $supplier->name,
+            'items' => $items,
+            'qty' => round((float) $items->sum('qty'), 3),
+            'cost' => round((float) $items->sum('cost'), 3),
+            'after' => round((float) $items->sum('after'), 3),
+        ]);
+    }
+
+    public function destroy(Supplier $supplier): RedirectResponse
+    {
+        if ($supplier->invoices()->exists()) {
+            return back()->with('error', 'لا يمكن حذف مورد مرتبط بفواتير.');
+        }
+
+        $supplier->delete();
+
+        return back()->with('success', 'تم حذف المورد بنجاح');
+    }
+
+    private function validated(Request $request, ?int $ignore = null): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:255', 'unique:suppliers,name'.($ignore ? ','.$ignore : '')],
+            'phone' => ['nullable', 'string', 'max:50'],
+            'notes' => ['nullable', 'string'],
+        ], [
+            'name.required' => 'اسم المورد مطلوب.',
+            'name.unique' => 'اسم المورد مستخدم بالفعل.',
+        ]);
+    }
+}

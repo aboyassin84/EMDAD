@@ -1,0 +1,80 @@
+(function () {
+    function isDeleteForm(form) {
+        const methodField = form.querySelector('input[name="_method"]');
+        const spoof = methodField ? String(methodField.value).toUpperCase() : '';
+        return spoof === 'DELETE' || (form.getAttribute('data-confirm-type') || '') === 'delete';
+    }
+
+    window.emdadConfirm = function (opts) {
+        opts = opts || {};
+        const isDelete = !!opts.isDelete;
+        return Swal.fire({
+            title: opts.title || (isDelete ? 'تأكيد الحذف' : 'تأكيد الحفظ'),
+            html: '<p class="mb-0">' + (opts.text || (isDelete
+                ? 'لن يمكن التراجع عن هذا الإجراء بعد التنفيذ.'
+                : 'يرجى مراجعة البيانات ثم تأكيد الحفظ.')) + '</p>',
+            icon: isDelete ? 'warning' : 'question',
+            showCancelButton: true,
+            confirmButtonText: opts.confirmText || (isDelete ? 'نعم، تأكيد' : 'نعم، حفظ'),
+            cancelButtonText: 'إلغاء',
+            confirmButtonColor: isDelete ? '#8b1e1e' : '#1a2140',
+            cancelButtonColor: '#6c757d',
+            reverseButtons: true,
+            focusCancel: true,
+            heightAuto: false,
+            input: undefined,
+            customClass: {
+                popup: 'emdad-swal',
+                title: 'emdad-swal-title',
+                confirmButton: 'emdad-swal-ok',
+                cancelButton: 'emdad-swal-cancel'
+            }
+        });
+    };
+
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if (form.hasAttribute('data-no-confirm')) return;
+        if (form.dataset.emdadConfirmed === '1') return;
+
+        const method = (form.getAttribute('method') || 'get').toLowerCase();
+        if (method === 'get') return;
+
+        const action = (form.getAttribute('action') || '').toLowerCase();
+        if (action.indexOf('/login') !== -1 || action.indexOf('/logout') !== -1) return;
+
+        e.preventDefault();
+        const isDelete = isDeleteForm(form);
+        window.emdadConfirm({
+            isDelete: isDelete,
+            title: form.getAttribute('data-confirm-title') || undefined,
+            text: form.getAttribute('data-confirm-text') || undefined
+        }).then(function (result) {
+            if (!result.isConfirmed) return;
+            form.dataset.emdadConfirmed = '1';
+            HTMLFormElement.prototype.submit.call(form);
+        });
+    }, true);
+
+    function polishModals() {
+        document.querySelectorAll('.modal').forEach(function (modal) {
+            const header = modal.querySelector('.modal-header');
+            if (!header) return;
+            header.classList.add('emdad-modal-header');
+            const title = header.querySelector('.modal-title');
+            if (title && !title.querySelector('.emdad-mh-icon')) {
+                const text = (title.textContent || '').trim();
+                let icon = 'fa-pen-to-square';
+                if (text.indexOf('إضافة') !== -1) icon = 'fa-circle-plus';
+                else if (text.indexOf('تعديل') !== -1) icon = 'fa-pen';
+                else if (text.indexOf('حذف') !== -1) icon = 'fa-trash';
+                else if (text.indexOf('مرفق') !== -1 || text.indexOf('صورة') !== -1) icon = 'fa-image';
+                else if (text.indexOf('مطالبة') !== -1) icon = 'fa-file-invoice';
+                title.insertAdjacentHTML('afterbegin', '<i class="fas ' + icon + ' emdad-mh-icon"></i> ');
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', polishModals);
+})();

@@ -1,0 +1,150 @@
+/* إعدادات أساسية للصفحة */
+html,
+body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    direction: rtl;
+    text-align: right;
+    font-family: 'Cairo', sans-serif;
+    padding-top: 56px; /* ترك مساحة في الأعلى لأن النافبار ثابت */
+}
+
+/* تنسيق الحقول */
+input[type="text"],
+input[type="password"],
+input[type="email"],
+input[type="number"],
+input[type="search"],
+textarea,
+select {
+    width: 100%; /* العرض كامل */
+    text-align: center; /* توسيط النص أفقيًا */
+    height: 38px; /* ارتفاع الحقل */
+    padding: 5px;
+    border: 1px solid #ccc;
+    border-radius: 0.375rem; /* تماشياً مع Bootstrap 5 */
+    font-family: 'Tajawal', sans-serif; /* خط عربي */
+    font-size: 18px;
+}
+
+/* تنسيق خاص بـ textarea */
+textarea {
+    resize: vertical; /* السماح بتغيير الحجم رأسيًا فقط */
+}
+
+/* تنسيق الحقول المعطلة */
+input[disabled],
+textarea[disabled],
+select[disabled] {
+    background-color: #e9ecef; /* لون خلفية رمادي خفيف */
+    cursor: not-allowed; /* مؤشر غير مسموح */
+    opacity: 0.7; /* تقليل الوضوح */
+}
+
+/* تأثير عند التمرير فوق الحقول */
+input:hover,
+textarea:hover,
+select:hover {
+    border-color: #888; /* لون إطار أغمق */
+    background-color: #f8f9fa; /* لون خلفية رمادي فاتح */
+}
+
+/* تأثير عند التركيز على الحقول */
+input:focus,
+textarea:focus,
+select:focus {
+    border-color: #0d6efd; /* لون إطار أزرق من Bootstrap */
+    outline: none; /* إزالة التأثير الافتراضي */
+    background-color: #fff; /* لون خلفية أبيض */
+    box-shadow: 0 0 5px rgba(13, 110, 253, 0.25); /* تأثير حول الحقل */
+}
+
+/* تنسيق select2 */
+.select2-container .select2-selection--single {
+    height: 38px !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #ccc;
+    border-radius: 0.375rem;
+}
+
+.select2-container .select2-selection__rendered {
+    text-align: center;
+}
+
+/* أيقونات التواصل الاجتماعي */
+.social-icon {
+    transition: transform 0.3s ease, color 0.3s ease;
+}
+
+.social-icon:hover {
+    transform: scale(1.8);
+    color: #ff0077;
+}
+
+/* تحسينات على التصميم */
+.navbar {
+    padding: 0.1rem 1rem;
+}
+
+.navbar-brand {
+    font-weight: 700;
+}
+
+/* .navbar-brand span {
+    font-size: 2px;
+    display: block;
+    text-align: center;
+}
+
+.nav-link {
+    font-size: 1rem;
+    margin-right: 1rem;
+}
+
+.nav-link.active {
+    color: #00b4d8;
+    font-weight: bold;
+} */
+
+/* .dropdown-menu {
+    border: none;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    background-color: #e0dedeb6;
+    border-radius: 3px;
+}
+
+.dropdown-item {
+    font-size: 0.9rem;
+    padding: 0.5rem 1rem;
+    background-color: #103b69;
+    color: bisque;
+    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+} */
+
+/* .dropdown-item:hover {
+    background-color: #0056b3;
+    color: #fff;
+    transform: scale(1.02);
+    font-weight: bold;
+}
+
+.dropdown-divider {
+    margin: 0.5rem 0;
+} */
+
+/* ظل مخصص
+.custom-shadow {
+    box-shadow: 0px 4px 8px rgba(0, 0, 0, 0.3);
+    border-radius: 8px;
+    padding: 10px;
+}
+

@@ -1,0 +1,108 @@
+<?php
+
+return [
+
+    'actions' => [
+        'view' => 'عرض',
+        'create' => 'إضافة',
+        'update' => 'تعديل',
+    ],
+
+    'groups' => [
+        'البيانات' => 'fa-database',
+        'المشتريات' => 'fa-file-invoice',
+        'المالية' => 'fa-coins',
+        'التقارير' => 'fa-chart-column',
+        'النظام' => 'fa-users-gear',
+    ],
+
+    'contextual' => [
+        'إضافة' => 'create',
+        'تعديل' => 'update',
+        'حذف' => 'update',
+        'طباعة' => 'view',
+    ],
+
+    'owner_user_id' => 1,
+    'owner_only' => [
+        'منظومة' => 'منظومة — لمالك النظام فقط، ومنها إضافة مستخدم',
+    ],
+
+    'specials' => [],
+
+    'public' => [
+        'dashboard', 'login', 'logout',
+        'profile.edit', 'profile.update', 'profile.destroy',
+        'password.*', 'verification.*',
+        'sanctum.csrf-cookie',
+    ],
+
+    'modules' => [
+        'projects' => [
+            'label' => 'المشاريع', 'group' => 'البيانات',
+            'actions' => ['create', 'update'],
+            'controllers' => ['ProjectController'],
+            'routes' => ['projects.*'],
+        ],
+        'suppliers' => [
+            'label' => 'الموردين', 'group' => 'البيانات',
+            'actions' => ['create', 'update'],
+            'controllers' => ['SupplierController'],
+            'routes' => ['suppliers.*'],
+        ],
+        'categories' => [
+            'label' => 'الفئات', 'group' => 'البيانات',
+            'actions' => ['create', 'update'],
+            'controllers' => ['CategoryController'],
+            'routes' => ['categories.*'],
+        ],
+        'items' => [
+            'label' => 'الأصناف', 'group' => 'البيانات',
+            'actions' => ['create', 'update'],
+            'controllers' => ['ItemController'],
+            'routes' => ['items.*'],
+        ],
+        'purchase_invoices' => [
+            'label' => 'فواتير الشراء', 'group' => 'المشتريات',
+            'actions' => ['create', 'update'],
+            'controllers' => ['PurchaseInvoiceController', 'QuickStoreController'],
+            'routes' => ['invoices.*', 'quick.*'],
+        ],
+        'claims' => [
+            'label' => 'المطالبات المالية', 'group' => 'المالية',
+            'actions' => ['create', 'update'],
+            'controllers' => ['ClaimController'],
+            'routes' => ['claims.*'],
+        ],
+        'treasury' => [
+            'label' => 'الخزينة', 'group' => 'المالية',
+            'actions' => ['create', 'update'],
+            'controllers' => ['TreasuryController'],
+            'routes' => ['treasury.*'],
+        ],
+        'expenses' => [
+            'label' => 'المصروفات العامة', 'group' => 'المالية',
+            'actions' => ['create', 'update'],
+            'controllers' => ['ExpenseController'],
+            'routes' => ['expenses.*'],
+        ],
+        'reports' => [
+            'label' => 'التقارير', 'group' => 'التقارير',
+            'actions' => [],
+            'controllers' => ['ReportController', 'DashboardController'],
+            'routes' => ['reports.*'],
+        ],
+        'users' => [
+            'label' => 'المستخدمين', 'group' => 'النظام',
+            'actions' => ['create', 'update'],
+            'controllers' => ['UserController', 'Auth\\RegisteredUserController'],
+            'routes' => ['users.*', 'register'],
+        ],
+        'permissions' => [
+            'label' => 'الصلاحيات', 'group' => 'النظام',
+            'actions' => ['update'],
+            'controllers' => ['PermissionController'],
+            'routes' => ['permissions.*'],
+        ],
+    ],
+];
