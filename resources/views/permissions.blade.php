@@ -10,21 +10,20 @@
     ];
     $totalCells = collect($groups)->flatten(1)->sum(fn ($row) => count($row['cells'])) + count($specials);
 @endphp
-<div class="container-fluid perm-page" dir="rtl">
-    <div class="card shadow-sm mb-3 border-0 perm-hero">
-        <div class="card-body py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
-            <div>
-                <h4 class="mb-0 fw-bold text-white"><i class="fas fa-lock me-2"></i> إدارة الصلاحيات</h4>
-                <p class="mb-0 mt-1 text-white-50 small">لكل شاشة صلاحية عرض وإضافة وتعديل. ويتبع الحذف صلاحية التعديل، وتتبع الطباعة صلاحية العرض، ويمنع النظام أي إجراء غير مصرح به.</p>
-            </div>
-            <span class="badge bg-light text-dark px-3 py-2 rounded-pill"><i class="fas fa-users me-1"></i> {{ $users->count() }} مستخدم</span>
+<div class="container-fluid page-pad perm-page" dir="rtl">
+    <div class="alert text-white text-center fw-bold bg-dark mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="text-end flex-grow-1">
+            <h4 class="mb-0"><i class="fas fa-lock me-2"></i> إدارة الصلاحيات</h4>
+            <div class="small mt-1 opacity-75 fw-normal">لكل شاشة صلاحية عرض وإضافة وتعديل. الحذف يتبع التعديل، والطباعة تتبع العرض.</div>
         </div>
+        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill"><i class="fas fa-users me-1"></i> {{ $users->count() }} مستخدم</span>
     </div>
 
     <div class="row g-3">
         <div class="col-xl-3 col-lg-4">
-            <div class="card shadow-sm border-0 perm-side">
-                <div class="card-body">
+            <div class="emdad-panel perm-side">
+                <div class="emdad-panel-head">اختيار المستخدم</div>
+                <div class="p-3">
                     <label class="form-label fw-bold small text-muted"><i class="fas fa-user-circle me-1"></i> المستخدم</label>
                     <select class="form-select" id="userSelect">
                         <option value="">-- اختر المستخدم --</option>
@@ -45,7 +44,7 @@
                         <i class="fas fa-crown me-1"></i> يملك المدير جميع الصلاحيات تلقائياً، ولا حاجة إلى تحديدها.
                     </div>
 
-                    <button type="button" class="btn btn-success w-100 mt-3" id="savePermissionsBtn" disabled>
+                    <button type="button" class="btn btn-primary w-100 mt-3" id="savePermissionsBtn" disabled>
                         <i class="fas fa-save me-2"></i> حفظ الصلاحيات
                     </button>
 
@@ -64,14 +63,14 @@
         </div>
 
         <div class="col-xl-9 col-lg-8">
-            <div id="noUserSelected" class="card border-0 shadow-sm text-center py-5">
+            <div id="noUserSelected" class="emdad-panel text-center py-5">
                 <i class="fas fa-user-slash fa-4x text-muted opacity-25 mb-3 d-block"></i>
-                <h5 class="text-muted">اختر المستخدم أولاً</h5>
+                <h5 class="text-muted mb-0">اختر المستخدم أولاً</h5>
             </div>
 
             <div id="permissionsContent" class="d-none">
-                <div class="card border-0 shadow-sm mb-3">
-                    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+                <div class="emdad-panel mb-3">
+                    <div class="p-3 d-flex flex-wrap gap-2 align-items-center">
                         <input type="search" id="moduleSearch" class="form-control" placeholder="ابحث عن شاشة..." style="max-width: 280px;">
                         <button type="button" class="btn btn-sm btn-outline-primary" id="expandAll"><i class="fas fa-angles-down me-1"></i> فتح الكل</button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="collapseAll"><i class="fas fa-angles-up me-1"></i> قفل الكل</button>
@@ -80,7 +79,7 @@
                 </div>
 
                 @foreach ($groups as $groupName => $rows)
-                    <div class="perm-group card border-0 shadow-sm mb-3" data-group="{{ $groupName }}">
+                    <div class="perm-group emdad-panel mb-3" data-group="{{ $groupName }}">
                         <div class="perm-group-header d-flex align-items-center gap-2">
                             <i class="fas {{ $groupIcons[$groupName] ?? 'fa-folder' }}"></i>
                             <span class="fw-bold">{{ $groupName }}</span>
@@ -130,7 +129,7 @@
                 @endforeach
 
                 @if ($specials)
-                    <div class="perm-group card border-0 shadow-sm mb-3" data-group="specials">
+                    <div class="perm-group emdad-panel mb-3" data-group="specials">
                         <div class="perm-group-header special d-flex align-items-center gap-2">
                             <i class="fas fa-star"></i>
                             <span class="fw-bold">صلاحيات خاصة</span>
@@ -160,24 +159,26 @@
 </div>
 
 <style>
-.perm-hero { border-radius: 16px; background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); }
-.perm-side { border-radius: 16px; position: sticky; top: 80px; }
-.perm-group { border-radius: 14px; overflow: hidden; }
-.perm-group-header { padding: 10px 16px; cursor: pointer; user-select: none; background: linear-gradient(135deg, #2a5298, #4b79c8); color: #fff; }
-.perm-group-header.special { background: linear-gradient(135deg, #8e44ad, #c0392b); }
+.perm-side { position: sticky; top: 80px; }
+.perm-group { overflow: hidden; }
+.perm-group-header {
+    padding: 12px 16px; cursor: pointer; user-select: none;
+    background: #1a2140; color: #f0d39a; border-bottom: 3px solid #c9a227;
+}
+.perm-group-header.special { background: #5c1d28; color: #f0d39a; }
 .perm-group.open .toggle-icon { transform: rotate(180deg); }
 .toggle-icon { transition: transform .2s; }
-.perm-table th { font-size: .78rem; white-space: nowrap; background: #f5f7fb; }
+.perm-table th { font-size: .78rem; white-space: nowrap; background: #1a2140 !important; color: #f0d39a !important; }
 .perm-table td { font-size: .85rem; }
 .perm-table .form-check-input { width: 1.15em; height: 1.15em; cursor: pointer; }
 .perm-table .form-check-input:disabled { cursor: not-allowed; }
-.col-toggle { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.col-toggle { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: #f0d39a; }
 .col-toggle input { display: none; }
-.col-toggle:hover { color: #2a5298; }
+.col-toggle:hover { color: #fff; }
 .lock-icon { font-size: .65rem; }
-.special-item { padding: 8px 12px; border: 1px solid #e5e9f0; border-radius: 10px; background: #fff; cursor: pointer; }
-.special-item:has(input:checked) { background: #eef3ff; border-color: #2a5298; }
-.special-item.view-only:has(input:checked) { background: #fff3cd; border-color: #e0a800; }
+.special-item { padding: 8px 12px; border: 1px solid #ead9a6; border-radius: 10px; background: #fffdf6; cursor: pointer; }
+.special-item:has(input:checked) { background: #fff8e8; border-color: #c9a227; }
+.special-item.view-only:has(input:checked) { background: #fff3cd; border-color: #c9a227; }
 .perm-row.search-hidden { display: none; }
 #userSelect { cursor: pointer; }
 </style>

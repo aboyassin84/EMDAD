@@ -4,13 +4,16 @@
 
 @section('content')
 
-    <div class="container">
-        <div class="col-lg-12 col-md-10 mx-auto">
+    <div class="container-fluid page-pad">
+        <div class="alert text-white text-center fw-bold bg-dark mb-3">
+            <h4 class="mb-0"><i class="fas fa-users-cog me-2"></i> إدارة المستخدمين</h4>
+        </div>
+        <div class="col-lg-12 mx-auto">
             
             {{-- إحصائيات المستخدمين --}}
-            <div class="row mb-4">
+            <div class="row g-3 mb-4">
                 <div class="col-md-6">
-                    <div class="card bg-success text-white shadow-sm">
+                    <div class="card kpi-card kpi-olive text-white">
                         <div class="card-body d-flex justify-content-between align-items-center">
                             <div>
                                 <h6 class="card-title mb-2">المستخدمين النشطين</h6>
@@ -23,7 +26,7 @@
                     </div>
                 </div>
                 <div class="col-md-6">
-                    <div class="card bg-danger text-white shadow-sm">
+                    <div class="card kpi-card kpi-wine text-white">
                         <div class="card-body d-flex justify-content-between align-items-center">
                             <div>
                                 <h6 class="card-title mb-2">المستخدمين غير النشطين</h6>
@@ -35,24 +38,17 @@
                 </div>
             </div>
 
-            <div class="card shadow-lg border-0">
-                <div class="card-header bg-gradient-primary text-white text-center py-3" 
-                     style="background: linear-gradient(45deg, #667eea, #764ba2);">
-                    <h4 class="mb-0">
-                        <i class="fas fa-users me-2"></i>
-                        إدارة المستخدمين
-                    </h4>
-                </div>
-                
-                <div class="card-body" id="container">
+            <div class="emdad-panel">
+                <div class="emdad-panel-head">قائمة المستخدمين</div>
+                <div class="p-3" id="container">
 
                     {{-- رسائل النجاح والخطأ --}}
                     @include('partials.alerts')
 
                     <!-- جدول المستخدمين -->
                     <div class="table-responsive">
-                        <table class="table table-hover table-bordered text-center align-middle DataTable">
-                            <thead class="table-dark text-white">
+                        <table class="table table-bordered text-center align-middle DataTable emdad-table">
+                            <thead>
                                 <tr>
                                     <th class="text-center text-white">#</th>
                                     <th class="text-center text-white">الاسم</th>
