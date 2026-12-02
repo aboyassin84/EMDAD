@@ -1,30 +1,29 @@
-<div class="modal fade" id="quickSupplierModal" tabindex="-1">
-    <div class="modal-dialog">
+<div class="modal fade supplier-modal" id="quickSupplierModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title">إضافة مورد</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-truck"></i> إضافة مورد</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
             <div class="modal-body">
-                <label class="form-label">الاسم</label>
-                <input class="form-control mb-2" id="qsName">
-                <label class="form-label">الفئة</label>
-                <select class="form-select mb-2" id="qsCategory">
-                    <option value="">اختر الفئة</option>
-                    @foreach ($categories ?? [] as $category)
-                        <option value="{{ $category->id }}">{{ $category->name }}</option>
-                    @endforeach
-                </select>
-                <label class="form-label">الاسم الثلاثي للمستفيد</label>
-                <input class="form-control mb-2" id="qsBeneficiary">
-                <label class="form-label">الهاتف</label>
-                <input class="form-control mb-2" id="qsPhone">
-                <label class="form-label">المصرف</label>
-                <input class="form-control mb-2" id="qsBank">
-                <label class="form-label">رقم الحساب</label>
-                <input class="form-control mb-2" id="qsAccount">
-                <label class="form-label">عن طريق مين</label>
-                <input class="form-control" id="qsReferred" placeholder="مثال: مدير المبيعات / الموارد البشرية">
+                @include('suppliers.partials.form-fields', [
+                    'named' => false,
+                    'showNotes' => false,
+                    'categories' => $categories ?? [],
+                    'ids' => [
+                        'name' => 'qsName',
+                        'category_id' => 'qsCategory',
+                        'phone' => 'qsPhone',
+                        'referred_by' => 'qsReferred',
+                        'beneficiary_name' => 'qsBeneficiary',
+                        'bank_name' => 'qsBank',
+                        'account_number' => 'qsAccount',
+                    ],
+                ])
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-primary" id="qsSave">حفظ</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+                <button type="button" class="btn btn-primary" id="qsSave"><i class="fas fa-save me-1"></i> حفظ</button>
             </div>
         </div>
     </div>
@@ -111,8 +110,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         select.append(opt);
                     });
                     bootstrap.Modal.getInstance(document.getElementById('quickSupplierModal')).hide();
-                    $('#qsName,#qsBeneficiary,#qsPhone,#qsBank,#qsAccount,#qsReferred').val('');
-                    $('#qsCategory').val('');
+                    $('#qsName,#qsBeneficiary,#qsPhone,#qsAccount,#qsReferred').val('');
+                    $('#qsCategory,#qsBank').val('').trigger('change');
                     toastr.success(res.message);
                 }).fail(fail);
         });

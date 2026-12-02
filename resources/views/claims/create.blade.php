@@ -205,33 +205,32 @@
     </form>
 </div>
 
-<div class="modal fade" id="claimSupplierModal" tabindex="-1">
-    <div class="modal-dialog">
+<div class="modal fade supplier-modal" id="claimSupplierModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title">إضافة مورد</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-truck"></i> إضافة مورد</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
             <div class="modal-body">
-                <label class="form-label">الاسم</label>
-                <input class="form-control mb-2" id="csName">
-                <label class="form-label">الفئة</label>
-                <select class="form-select mb-2" id="csCategory">
-                    <option value="">اختر الفئة</option>
-                    @foreach ($categories as $category)
-                        <option value="{{ $category->id }}">{{ $category->name }}</option>
-                    @endforeach
-                </select>
-                <label class="form-label">الاسم الثلاثي للمستفيد</label>
-                <input class="form-control mb-2" id="csBeneficiary">
-                <label class="form-label">الهاتف</label>
-                <input class="form-control mb-2" id="csPhone">
-                <label class="form-label">المصرف</label>
-                <input class="form-control mb-2" id="csBank">
-                <label class="form-label">رقم الحساب</label>
-                <input class="form-control mb-2" id="csAccount">
-                <label class="form-label">عن طريق مين</label>
-                <input class="form-control" id="csReferred" placeholder="مثال: مدير المبيعات / الموارد البشرية">
+                @include('suppliers.partials.form-fields', [
+                    'named' => false,
+                    'showNotes' => false,
+                    'categories' => $categories,
+                    'ids' => [
+                        'name' => 'csName',
+                        'category_id' => 'csCategory',
+                        'phone' => 'csPhone',
+                        'referred_by' => 'csReferred',
+                        'beneficiary_name' => 'csBeneficiary',
+                        'bank_name' => 'csBank',
+                        'account_number' => 'csAccount',
+                    ],
+                ])
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-primary" id="csSave">حفظ</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+                <button type="button" class="btn btn-primary" id="csSave"><i class="fas fa-save me-1"></i> حفظ</button>
             </div>
         </div>
     </div>
@@ -372,8 +371,8 @@ function toggleClaimType(){
                 $(last).val(res.id).trigger('change');
             }
             bootstrap.Modal.getInstance(document.getElementById('claimSupplierModal')).hide();
-            $('#csName,#csBeneficiary,#csPhone,#csBank,#csAccount,#csReferred').val('');
-            $('#csCategory').val('');
+            $('#csName,#csBeneficiary,#csPhone,#csAccount,#csReferred').val('');
+            $('#csCategory,#csBank').val('').trigger('change');
             toastr.success(res.message);
         }).fail(function (xhr) {
             var msg = (xhr.responseJSON && (xhr.responseJSON.message || Object.values(xhr.responseJSON.errors || {})[0])) || 'تعذر الحفظ';

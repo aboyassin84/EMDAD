@@ -969,3 +969,39 @@ table.dataTable tbody tr:nth-child(even) td,
         break-inside: avoid;
     }
 }
+
+.sf-grid {
+    display: grid;
+    gap: 14px;
+}
+.sf-card {
+    background: #fff;
+    border: 1px solid #ead9a6;
+    border-radius: 16px;
+    overflow: hidden;
+}
+.sf-card-head {
+    background: linear-gradient(90deg, #1a2140, #2b3a66);
+    color: #f0d39a;
+    font-weight: 800;
+    font-size: 14px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.sf-card .row {
+    padding: 14px 14px 16px;
+}
+.sf-card .form-label {
+    font-weight: 700;
+    color: #1a2140;
+    margin-bottom: 6px;
+}
+.supplier-modal .modal-dialog {
+    max-width: 760px;
+}
+.supplier-modal .modal-body {
+    background: #f7f4ea;
+}
+.select2-container--open { z-index: 2060; }

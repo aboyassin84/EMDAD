@@ -10,7 +10,8 @@
         <div class="card-body">
             @include('partials.alerts')
             @can('إضافة')
-            <button class="btn btn-primary mb-3 w-100" data-bs-toggle="modal" data-bs-target="#addModal">
+            <button class="btn btn-primary mb-3 w-100" type="button" id="addSupplierBtn"
+                data-bs-toggle="modal" data-bs-target="#supplierModal">
                 <i class="fas fa-plus-circle me-1"></i> إضافة مورد
             </button>
             @endcan
@@ -48,7 +49,17 @@
                                 <td>{{ $supplier->referred_by ?: '—' }}</td>
                                 <td>
                                     @can('تعديل')
-                                    <button class="btn btn-warning btn-sm" data-bs-toggle="modal" data-bs-target="#editModal{{ $supplier->id }}">تعديل</button>
+                                    <button type="button" class="btn btn-warning btn-sm js-edit-supplier"
+                                        data-id="{{ $supplier->id }}"
+                                        data-action="{{ route('suppliers.update', $supplier) }}"
+                                        data-name="{{ $supplier->name }}"
+                                        data-category="{{ $supplier->category_id }}"
+                                        data-phone="{{ $supplier->phone }}"
+                                        data-referred="{{ $supplier->referred_by }}"
+                                        data-beneficiary="{{ $supplier->beneficiary_name }}"
+                                        data-bank="{{ $supplier->bank_name }}"
+                                        data-account="{{ $supplier->account_number }}"
+                                        data-notes="{{ $supplier->notes }}">تعديل</button>
                                     @if (($supplier->invoices_count ?? 0) == 0 && ($supplier->invoice_items_count ?? 0) == 0)
                                     <form action="{{ route('suppliers.destroy', $supplier) }}" method="POST" class="d-inline" data-confirm-title="تأكيد حذف المورد">
                                         @csrf @method('DELETE')
@@ -58,40 +69,6 @@
                                     @endcan
                                 </td>
                             </tr>
-                            <div class="modal fade" id="editModal{{ $supplier->id }}" tabindex="-1">
-                                <div class="modal-dialog">
-                                    <div class="modal-content">
-                                        <form action="{{ route('suppliers.update', $supplier) }}" method="POST">
-                                            @csrf @method('PUT')
-                                            <div class="modal-header"><h5 class="modal-title">تعديل المورد</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-                                            <div class="modal-body">
-                                                <label class="form-label">الاسم</label>
-                                                <input class="form-control mb-2" name="name" value="{{ $supplier->name }}" required>
-                                                <label class="form-label">الفئة</label>
-                                                <select class="form-select mb-2" name="category_id" required>
-                                                    <option value="">اختر الفئة</option>
-                                                    @foreach ($categories as $category)
-                                                        <option value="{{ $category->id }}" @selected($supplier->category_id == $category->id)>{{ $category->name }}</option>
-                                                    @endforeach
-                                                </select>
-                                                <label class="form-label">الاسم الثلاثي للمستفيد</label>
-                                                <input class="form-control mb-2" name="beneficiary_name" value="{{ $supplier->beneficiary_name }}">
-                                                <label class="form-label">الهاتف</label>
-                                                <input class="form-control mb-2" name="phone" value="{{ $supplier->phone }}">
-                                                <label class="form-label">المصرف</label>
-                                                <input class="form-control mb-2" name="bank_name" value="{{ $supplier->bank_name }}">
-                                                <label class="form-label">رقم الحساب</label>
-                                                <input class="form-control mb-2" name="account_number" value="{{ $supplier->account_number }}">
-                                                <label class="form-label">عن طريق مين</label>
-                                                <input class="form-control mb-2" name="referred_by" value="{{ $supplier->referred_by }}" placeholder="مثال: مدير المبيعات / الموارد البشرية">
-                                                <label class="form-label">ملاحظات</label>
-                                                <textarea class="form-control" name="notes">{{ $supplier->notes }}</textarea>
-                                            </div>
-                                            <div class="modal-footer"><button class="btn btn-success">حفظ</button></div>
-                                        </form>
-                                    </div>
-                                </div>
-                            </div>
                         @endforeach
                     </tbody>
                 </table>
@@ -99,38 +76,92 @@
         </div>
     </div>
 </div>
-<div class="modal fade" id="addModal" tabindex="-1">
-    <div class="modal-dialog">
+
+<div class="modal fade supplier-modal" id="supplierModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
-            <form action="{{ route('suppliers.store') }}" method="POST">
+            <form method="POST" id="supplierForm" action="{{ route('suppliers.store') }}">
                 @csrf
-                <div class="modal-header"><h5 class="modal-title">إضافة مورد</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-                <div class="modal-body">
-                    <label class="form-label">الاسم</label>
-                    <input class="form-control mb-2" name="name" required>
-                    <label class="form-label">الفئة</label>
-                    <select class="form-select mb-2" name="category_id" required>
-                        <option value="">اختر الفئة</option>
-                        @foreach ($categories as $category)
-                            <option value="{{ $category->id }}">{{ $category->name }}</option>
-                        @endforeach
-                    </select>
-                    <label class="form-label">الاسم الثلاثي للمستفيد</label>
-                    <input class="form-control mb-2" name="beneficiary_name">
-                    <label class="form-label">الهاتف</label>
-                    <input class="form-control mb-2" name="phone">
-                    <label class="form-label">المصرف</label>
-                    <input class="form-control mb-2" name="bank_name">
-                    <label class="form-label">رقم الحساب</label>
-                    <input class="form-control mb-2" name="account_number">
-                    <label class="form-label">عن طريق مين</label>
-                    <input class="form-control mb-2" name="referred_by" placeholder="مثال: مدير المبيعات / الموارد البشرية">
-                    <label class="form-label">ملاحظات</label>
-                    <textarea class="form-control" name="notes"></textarea>
+                <input type="hidden" name="_method" id="supplierMethod" value="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="supplierModalTitle"><i class="fas fa-truck"></i> إضافة مورد</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-footer"><button class="btn btn-primary">حفظ</button></div>
+                <div class="modal-body">
+                    @include('suppliers.partials.form-fields', ['categories' => $categories])
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+                    <button class="btn btn-primary" id="supplierSaveBtn"><i class="fas fa-save me-1"></i> حفظ</button>
+                </div>
             </form>
         </div>
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    const storeUrl = @json(route('suppliers.store'));
+    const modalEl = document.getElementById('supplierModal');
+    const form = document.getElementById('supplierForm');
+    const method = document.getElementById('supplierMethod');
+    const title = document.getElementById('supplierModalTitle');
+    const saveBtn = document.getElementById('supplierSaveBtn');
+
+    function field(id) { return document.getElementById(id); }
+    function setVal(id, value) {
+        const el = field(id);
+        if (!el) return;
+        $(el).val(value || '').trigger('change');
+    }
+
+    function showModal() {
+        const instance = (bootstrap.Modal.getInstance && bootstrap.Modal.getInstance(modalEl)) || new bootstrap.Modal(modalEl);
+        instance.show();
+    }
+
+    function resetForm() {
+        form.reset();
+        form.action = storeUrl;
+        method.value = 'POST';
+        title.innerHTML = '<i class="fas fa-truck"></i> إضافة مورد';
+        saveBtn.className = 'btn btn-primary';
+        saveBtn.innerHTML = '<i class="fas fa-save me-1"></i> حفظ';
+        ['sfName','sfCategory','sfPhone','sfReferred','sfBeneficiary','sfBank','sfAccount','sfNotes'].forEach(function (id) {
+            setVal(id, '');
+        });
+    }
+
+    document.getElementById('addSupplierBtn')?.addEventListener('click', function () {
+        resetForm();
+    });
+
+    document.addEventListener('click', function (event) {
+        const btn = event.target.closest('.js-edit-supplier');
+        if (!btn) return;
+        resetForm();
+        form.action = btn.dataset.action;
+        method.value = 'PUT';
+        title.innerHTML = '<i class="fas fa-pen"></i> تعديل المورد';
+        saveBtn.className = 'btn btn-warning';
+        saveBtn.innerHTML = '<i class="fas fa-save me-1"></i> حفظ التعديل';
+        setVal('sfName', btn.dataset.name);
+        setVal('sfCategory', btn.dataset.category);
+        setVal('sfPhone', btn.dataset.phone);
+        setVal('sfReferred', btn.dataset.referred);
+        setVal('sfBeneficiary', btn.dataset.beneficiary);
+        const bank = btn.dataset.bank || '';
+        const bankEl = field('sfBank');
+        if (bank && bankEl && ![].some.call(bankEl.options, function (o) { return o.value === bank; })) {
+            bankEl.append(new Option(bank, bank, true, true));
+        }
+        setVal('sfBank', bank);
+        setVal('sfAccount', btn.dataset.account);
+        setVal('sfNotes', btn.dataset.notes);
+        showModal();
+    });
+})();
+</script>
+@endpush
