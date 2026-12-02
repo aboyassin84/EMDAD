@@ -70,6 +70,11 @@ class FinancialClaim extends Model
         return $this->isSuppliers() && ! $this->purchaseInvoice()->exists();
     }
 
+    public function canAddSuppliers(): bool
+    {
+        return $this->canEditSuppliers() && ! $this->isSettled();
+    }
+
     public function supplierTotal(): float
     {
         return round($this->suppliers->sum(fn ($row) => $row->netAmount()), 3);

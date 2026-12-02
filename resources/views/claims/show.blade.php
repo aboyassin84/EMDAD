@@ -101,20 +101,20 @@
                                     <th>#</th><th>المورد</th><th>المصرف</th><th>رقم الحساب</th><th>اسم المستفيد</th><th>البيان</th><th>المبلغ</th><th>رصيد مستخدم</th><th>المطالب به</th><th></th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody id="claimSuppliersBody">
                                 @foreach ($claim->suppliers as $i => $row)
-                                    <tr>
-                                        <td>{{ $loop->iteration }}</td>
+                                    <tr class="claim-sup-row">
+                                        <td class="cs-num">{{ $loop->iteration }}</td>
                                         <td class="fw-bold">
                                             {{ $row->supplier_name }}
                                             <input type="hidden" name="supplier_lines[{{ $i }}][id]" value="{{ $row->id }}">
-                                            <input type="hidden" name="supplier_lines[{{ $i }}][supplier_id]" value="{{ $row->supplier_id }}">
+                                            <input type="hidden" name="supplier_lines[{{ $i }}][supplier_id]" value="{{ $row->supplier_id }}" class="claim-supplier-id">
                                         </td>
                                         <td>{{ $row->bank_name ?: '—' }}</td>
                                         <td>{{ $row->account_number ?: '—' }}</td>
                                         <td>{{ $row->beneficiary_name ?: '—' }}</td>
                                         <td><input type="text" name="supplier_lines[{{ $i }}][description]" class="form-control form-control-sm" value="{{ $row->description }}"></td>
-                                        <td><input type="number" step="0.001" min="0.001" name="supplier_lines[{{ $i }}][amount]" class="form-control form-control-sm" value="{{ $row->amount }}" required></td>
+                                        <td><input type="number" step="0.001" min="0.001" name="supplier_lines[{{ $i }}][amount]" class="form-control form-control-sm claim-amt" value="{{ $row->amount }}" required></td>
                                         <td>@money($row->credit_applied)</td>
                                         <td class="fw-bold">@money($row->netAmount())</td>
                                         <td>
@@ -125,13 +125,49 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="p-3"><button class="btn btn-primary">حفظ تعديلات الموردين</button></div>
+                    <div class="p-3 d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                        <div class="d-flex flex-wrap gap-2">
+                            <button class="btn btn-primary">حفظ تعديلات الموردين</button>
+                            @can('تعديل')
+                                @if ($claim->canAddSuppliers())
+                                    <button type="button" class="btn btn-success" id="addClaimSupplier">إضافة مورد آخر</button>
+                                    <button type="button" class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#claimSupplierModal">مورد غير مسجّل</button>
+                                @endif
+                            @endcan
+                        </div>
+                        @if ($claim->canAddSuppliers())
+                            <div class="fw-bold">إجمالي الموردين: <span id="cCost">@money($claim->supplierTotal())</span></div>
+                        @endif
+                    </div>
                 </form>
                 @foreach ($claim->suppliers as $row)
                     <form id="del-sup-{{ $row->id }}" method="POST" action="{{ route('claims.suppliers.destroy', [$claim, $row]) }}" data-confirm-title="تأكيد حذف المورد من المطالبة">
                         @csrf @method('DELETE')
                     </form>
                 @endforeach
+                @if ($claim->canAddSuppliers())
+                    <template id="claimSupplierTpl">
+                        <tr class="claim-sup-row claim-sup-new">
+                            <td class="cs-num">+</td>
+                            <td>
+                                <select name="supplier_lines[__i__][supplier_id]" class="form-select claim-supplier claim-supplier-id" required>
+                                    <option value="">اختر المورد</option>
+                                    @foreach ($suppliers as $supplier)
+                                        <option value="{{ $supplier->id }}" data-bank="{{ $supplier->bank_name }}" data-account="{{ $supplier->account_number }}" data-beneficiary="{{ $supplier->beneficiary_name }}">{{ $supplier->name }}{{ $supplier->creditBalance() > 0 ? ' (رصيد '.$supplier->creditBalance().')' : '' }}</option>
+                                    @endforeach
+                                </select>
+                            </td>
+                            <td class="cs-bank text-muted">—</td>
+                            <td class="cs-account text-muted">—</td>
+                            <td class="cs-beneficiary text-muted">—</td>
+                            <td><input type="text" name="supplier_lines[__i__][description]" class="form-control form-control-sm" placeholder="عرض / أصناف"></td>
+                            <td><input type="number" step="0.001" min="0.001" name="supplier_lines[__i__][amount]" class="form-control form-control-sm claim-amt" required></td>
+                            <td>—</td>
+                            <td class="text-muted">بعد الحفظ</td>
+                            <td><button type="button" class="btn btn-sm btn-outline-danger cs-remove">حذف</button></td>
+                        </tr>
+                    </template>
+                @endif
             @else
                 <div class="table-responsive">
                     <table class="table table-bordered text-center">
@@ -297,4 +333,137 @@
     </div>
 </div>
 @endunless
+
+@if ($claim->canAddSuppliers())
+<div class="modal fade supplier-modal" id="claimSupplierModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-truck"></i> إضافة مورد</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                @include('suppliers.partials.form-fields', [
+                    'named' => false,
+                    'showNotes' => false,
+                    'categories' => $categories,
+                    'ids' => [
+                        'name' => 'csName',
+                        'category_id' => 'csCategory',
+                        'phone' => 'csPhone',
+                        'referred_by' => 'csReferred',
+                        'beneficiary_name' => 'csBeneficiary',
+                        'bank_name' => 'csBank',
+                        'account_number' => 'csAccount',
+                    ],
+                ])
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+                <button type="button" class="btn btn-primary" id="csSave"><i class="fas fa-save me-1"></i> حفظ</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
+
+@if ($claim->canAddSuppliers())
+@push('scripts')
+<script>
+function money(n){ return (Math.round(n*1000)/1000).toFixed(3); }
+function sumSuppliers(){
+    let t = 0;
+    document.querySelectorAll('.claim-amt').forEach(function (el) { t += parseFloat(el.value) || 0; });
+    const el = document.getElementById('cCost');
+    if (el) el.textContent = money(t);
+}
+(function () {
+    const body = document.getElementById('claimSuppliersBody');
+    const tplEl = document.getElementById('claimSupplierTpl');
+    if (!body || !tplEl) return;
+    const tpl = tplEl.innerHTML;
+    let idx = {{ $claim->suppliers->count() }};
+
+    function usedIds() {
+        return [].map.call(document.querySelectorAll('.claim-supplier-id'), function (el) {
+            return String(el.value || '');
+        }).filter(Boolean);
+    }
+
+    function bindRow(row) {
+        const sel = row.querySelector('.claim-supplier');
+        function fillBank() {
+            const opt = sel.options[sel.selectedIndex];
+            row.querySelector('.cs-beneficiary').textContent = (opt && opt.dataset.beneficiary) ? opt.dataset.beneficiary : '—';
+            row.querySelector('.cs-bank').textContent = (opt && opt.dataset.bank) ? opt.dataset.bank : '—';
+            row.querySelector('.cs-account').textContent = (opt && opt.dataset.account) ? opt.dataset.account : '—';
+        }
+        sel.addEventListener('change', fillBank);
+        if (window.jQuery) jQuery(sel).on('change', fillBank);
+        row.querySelector('.claim-amt').addEventListener('input', sumSuppliers);
+        row.querySelector('.cs-remove').addEventListener('click', function () { row.remove(); numberRows(); sumSuppliers(); });
+        if (window.enhanceSelects) window.enhanceSelects(row);
+        fillBank();
+    }
+
+    function numberRows() {
+        body.querySelectorAll('.cs-num').forEach(function (cell, i) { cell.textContent = i + 1; });
+    }
+
+    function addRow(selectId) {
+        body.insertAdjacentHTML('beforeend', tpl.replaceAll('__i__', idx++));
+        const row = body.lastElementChild;
+        const used = usedIds();
+        row.querySelectorAll('.claim-supplier option').forEach(function (opt) {
+            if (opt.value && used.indexOf(String(opt.value)) !== -1) opt.disabled = true;
+        });
+        bindRow(row);
+        if (selectId) {
+            const sel = row.querySelector('.claim-supplier');
+            sel.value = selectId;
+            if (window.jQuery) jQuery(sel).val(selectId).trigger('change');
+            else sel.dispatchEvent(new Event('change'));
+        }
+        numberRows();
+        sumSuppliers();
+        row.querySelector('.claim-amt').focus();
+    }
+
+    document.getElementById('addClaimSupplier')?.addEventListener('click', function () { addRow(); });
+    document.querySelectorAll('.claim-amt').forEach(function (el) { el.addEventListener('input', sumSuppliers); });
+
+    document.getElementById('csSave')?.addEventListener('click', function () {
+        $.post(@json(route('quick.suppliers')), {
+            name: $('#csName').val(),
+            category_id: $('#csCategory').val(),
+            beneficiary_name: $('#csBeneficiary').val(),
+            phone: $('#csPhone').val(),
+            bank_name: $('#csBank').val(),
+            account_number: $('#csAccount').val(),
+            referred_by: $('#csReferred').val()
+        }).done(function (res) {
+            document.querySelectorAll('.claim-supplier').forEach(function (select) {
+                if ([].some.call(select.options, function (o) { return String(o.value) === String(res.id); })) return;
+                const opt = new Option(res.text, res.id, false, false);
+                opt.dataset.bank = res.bank_name || '';
+                opt.dataset.account = res.account_number || '';
+                opt.dataset.beneficiary = res.beneficiary_name || '';
+                select.append(opt);
+            });
+            addRow(res.id);
+            bootstrap.Modal.getInstance(document.getElementById('claimSupplierModal'))?.hide();
+            $('#csName,#csBeneficiary,#csPhone,#csAccount,#csReferred').val('');
+            $('#csCategory,#csBank').val('').trigger('change');
+            toastr.success(res.message);
+        }).fail(function (xhr) {
+            var msg = (xhr.responseJSON && (xhr.responseJSON.message || Object.values(xhr.responseJSON.errors || {})[0])) || 'تعذر الحفظ';
+            if (Array.isArray(msg)) msg = msg[0];
+            toastr.error(msg);
+        });
+    });
+})();
+</script>
+@endpush
+@endif
 @endsection
+

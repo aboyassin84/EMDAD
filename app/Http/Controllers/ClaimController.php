@@ -299,8 +299,14 @@ class ClaimController extends Controller
     public function show(FinancialClaim $claim): View
     {
         $claim->load(['project', 'invoices.invoice.project', 'invoices.invoice.supplier', 'invoices.invoice.items.supplier', 'purchaseInvoice', 'suppliers.supplier', 'expenses.expense', 'attachments.supplier', 'creator', 'deposit', 'relatedClaim', 'purchaseInvoice.attachments']);
+        $suppliers = $claim->canAddSuppliers()
+            ? Supplier::with('returns')->orderBy('name')->get()
+            : collect();
+        $categories = $claim->canAddSuppliers()
+            ? Category::orderBy('name')->get()
+            : collect();
 
-        return view('claims.show', compact('claim'));
+        return view('claims.show', compact('claim', 'suppliers', 'categories'));
     }
 
     public function documents(FinancialClaim $claim): View
@@ -436,6 +442,11 @@ class ClaimController extends Controller
     {
         if (! $claim->canEditSuppliers()) {
             return back()->with('error', 'لا يمكن تعديل موردي مطالبة مرتبطة بفاتورة.');
+        }
+
+        $adding = collect($request->input('supplier_lines', []))->contains(fn ($line) => empty($line['id'] ?? null));
+        if ($adding && ! $claim->canAddSuppliers()) {
+            return back()->with('error', 'إضافة مورد جديد متاحة فقط قبل تأكيد استلام المطالبة.');
         }
 
         $data = $request->validate([
