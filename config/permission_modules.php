@@ -66,13 +66,13 @@ return [
             'label' => 'فواتير الشراء', 'group' => 'المشتريات',
             'actions' => ['create', 'update'],
             'controllers' => ['PurchaseInvoiceController', 'QuickStoreController'],
-            'routes' => ['invoices.*', 'quick.*'],
+            'routes' => ['invoices.*', 'quick.items', 'quick.suppliers', 'quick.categories'],
         ],
         'claims' => [
             'label' => 'المطالبات والمستندات', 'group' => 'المالية',
             'actions' => ['create', 'update'],
             'controllers' => ['ClaimController'],
-            'routes' => ['claims.*'],
+            'routes' => ['claims.*', 'quick.suppliers', 'quick.categories'],
         ],
         'treasury' => [
             'label' => 'الخزينة', 'group' => 'المالية',

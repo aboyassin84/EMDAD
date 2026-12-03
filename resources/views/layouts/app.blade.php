@@ -64,6 +64,7 @@
     </div>
 
     @include('layouts.footer')
+    @include('partials.quick-category-modal')
 
     <!-- JS Libraries -->
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>

@@ -41,34 +41,19 @@
                 <input class="form-control mb-3" id="qiName" placeholder="مثال: شاشات LED" autofocus>
                 <label class="form-label fw-bold">الفئة</label>
                 <div class="input-group">
-                    <select class="form-select" id="qiCategory">
+                    <select class="form-select js-category-select" id="qiCategory">
                         <option value="">اختر الفئة</option>
                         @foreach ($categories as $category)
                             <option value="{{ $category->id }}">{{ $category->name }}</option>
                         @endforeach
                     </select>
-                    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quickCategoryModal">+</button>
+                    <button type="button" class="btn btn-outline-primary js-open-quick-category" title="إضافة فئة">+</button>
                 </div>
                 <div class="form-text mt-2">السعر ونسبة الربح تُدخلان في سطر الفاتورة.</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
                 <button type="button" class="btn btn-primary" id="qiSave">حفظ</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="quickCategoryModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title">إضافة فئة</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <div class="modal-body">
-                <label class="form-label">اسم الفئة</label>
-                <input class="form-control" id="qcName">
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-primary" id="qcSave">حفظ</button>
             </div>
         </div>
     </div>
@@ -111,19 +96,6 @@ document.addEventListener('DOMContentLoaded', function () {
                     bootstrap.Modal.getInstance(document.getElementById('quickSupplierModal')).hide();
                     $('#qsName,#qsBeneficiary,#qsPhone,#qsAccount,#qsReferred').val('');
                     $('#qsCategory,#qsBank').val('').trigger('change');
-                    toastr.success(res.message);
-                }).fail(fail);
-        });
-    });
-
-    $('#qcSave').on('click', function () {
-        emdadConfirm({ title: 'تأكيد حفظ الفئة' }).then(function (r) {
-            if (!r.isConfirmed) return;
-            $.post('{{ route('quick.categories') }}', { name: $('#qcName').val() })
-                .done(function (res) {
-                    appendSelectOption(document.getElementById('qiCategory'), res.id, res.text);
-                    bootstrap.Modal.getInstance(document.getElementById('quickCategoryModal')).hide();
-                    $('#qcName').val('');
                     toastr.success(res.message);
                 }).fail(fail);
         });

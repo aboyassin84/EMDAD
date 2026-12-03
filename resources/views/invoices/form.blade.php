@@ -334,6 +334,9 @@
     const body = document.getElementById('linesBody');
     const tpl = document.getElementById('lineTemplate').innerHTML;
     const existing = @json($existingLines);
+    const hasOld = @json(session()->hasOldInput());
+    const draftKey = @json($editing ? 'invoice.'.$invoice->id : 'invoice.new.'.($claim->id ?? 'none'));
+    const serverStamp = @json($editing ? $invoice->updated_at->timestamp : 0);
     const claimAmount = @json($claimAmount);
     const claimSuppliers = @json($claimSuppliers);
     const supplierCredits = @json($supplierCredits ?? new \stdClass());
@@ -643,9 +646,46 @@
         addInvoiceLine();
     });
 
-    if (existing.length) {
-        existing.forEach(addInvoiceLine);
+    function collectInvoiceDraft() {
+        const lines = [];
+        document.querySelectorAll('.invoice-line').forEach(function (row) {
+            lines.push({
+                supplier_id: row.querySelector('.line-supplier')?.value || '',
+                item_id: row.querySelector('.item-select')?.value || '',
+                quantity: row.querySelector('.qty')?.value || '',
+                unit_cost: row.querySelector('.cost')?.value || '',
+                profit_percent: row.querySelector('.profit')?.value || ''
+            });
+        });
+        return {
+            stamp: serverStamp,
+            invoice_date: document.querySelector('#invoiceForm [name="invoice_date"]')?.value || '',
+            project_id: document.getElementById('projectSelect')?.value || '',
+            notes: document.querySelector('#invoiceForm [name="notes"]')?.value || '',
+            lines: lines
+        };
     }
+
+    let linesToLoad = Array.isArray(existing) ? existing : [];
+    if (!hasOld && window.emdadDraft) {
+        const draft = window.emdadDraft.unpack(draftKey, serverStamp);
+        if (draft && draft.lines && draft.lines.length) {
+            linesToLoad = draft.lines;
+            const dateEl = document.querySelector('#invoiceForm [name="invoice_date"]');
+            if (draft.invoice_date && dateEl) dateEl.value = draft.invoice_date;
+            const notesEl = document.querySelector('#invoiceForm [name="notes"]');
+            if (draft.notes != null && notesEl) notesEl.value = draft.notes;
+            const projectEl = document.getElementById('projectSelect');
+            if (draft.project_id && projectEl && projectEl.tagName === 'SELECT') {
+                projectEl.value = draft.project_id;
+                if (window.jQuery) jQuery(projectEl).val(draft.project_id).trigger('change');
+            }
+        }
+    }
+    if (linesToLoad.length) {
+        linesToLoad.forEach(addInvoiceLine);
+    }
+    if (window.emdadDraft) window.emdadDraft.bind(document.getElementById('invoiceForm'), draftKey, collectInvoiceDraft);
 
     syncLineLock();
 
@@ -688,6 +728,7 @@
             if (window.jQuery) jQuery(last).val(id).trigger('change');
             filterItemsForRow(lastRow);
         }
+        document.getElementById('invoiceForm')?.dispatchEvent(new Event('change'));
     };
 
     window.invoiceSupplierCategory = function () {

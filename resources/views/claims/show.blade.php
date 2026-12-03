@@ -92,7 +92,7 @@
         <div class="emdad-panel mb-3">
             <div class="emdad-panel-head">موردو المطالبة — المبلغ الصافي للتحويل</div>
             @if ($claim->canEditSuppliers())
-                <form method="POST" action="{{ route('claims.suppliers.update', $claim) }}" data-confirm-title="تأكيد تعديل موردي المطالبة">
+                <form method="POST" action="{{ route('claims.suppliers.update', $claim) }}" id="claimSuppliersForm" data-confirm-title="تأكيد تعديل موردي المطالبة">
                     @csrf @method('PUT')
                     <div class="table-responsive">
                         <table class="table table-bordered text-center align-middle">
@@ -429,6 +429,56 @@ function sumSuppliers(){
 
     document.getElementById('addClaimSupplier')?.addEventListener('click', function () { addRow(); });
     document.querySelectorAll('.claim-amt').forEach(function (el) { el.addEventListener('input', sumSuppliers); });
+    window.addClaimSupplierRow = addRow;
+
+    const draftKey = @json('claim.show.'.$claim->id);
+    const serverStamp = @json($claim->updated_at?->timestamp ?? 0);
+    const hasOld = @json(session()->hasOldInput());
+    function collectClaimShowDraft() {
+        const saved = [];
+        const added = [];
+        body.querySelectorAll('.claim-sup-row').forEach(function (row) {
+            const payload = {
+                supplier_id: row.querySelector('.claim-supplier-id')?.value || row.querySelector('.claim-supplier')?.value || '',
+                description: row.querySelector('[name*="[description]"]')?.value || '',
+                amount: row.querySelector('.claim-amt')?.value || ''
+            };
+            if (row.classList.contains('claim-sup-new')) {
+                added.push(payload);
+            } else {
+                payload.id = row.querySelector('[name*="[id]"]')?.value || '';
+                saved.push(payload);
+            }
+        });
+        return { stamp: serverStamp, saved: saved, added: added };
+    }
+    if (!hasOld && window.emdadDraft) {
+        const draft = window.emdadDraft.unpack(draftKey, serverStamp);
+        if (draft) {
+            (draft.saved || []).forEach(function (item) {
+                if (!item.id) return;
+                const idInput = body.querySelector('input[name*="[id]"][value="' + item.id + '"]');
+                const row = idInput && idInput.closest('.claim-sup-row');
+                if (!row) return;
+                const desc = row.querySelector('[name*="[description]"]');
+                const amt = row.querySelector('.claim-amt');
+                if (desc) desc.value = item.description || '';
+                if (amt) amt.value = item.amount || '';
+            });
+            (draft.added || []).forEach(function (item) {
+                addRow(item.supplier_id);
+                const row = body.lastElementChild;
+                if (!row) return;
+                const desc = row.querySelector('[name*="[description]"]');
+                const amt = row.querySelector('.claim-amt');
+                if (desc) desc.value = item.description || '';
+                if (amt) amt.value = item.amount || '';
+            });
+            sumSuppliers();
+        }
+    }
+    const form = document.getElementById('claimSuppliersForm');
+    if (form && window.emdadDraft) window.emdadDraft.bind(form, draftKey, collectClaimShowDraft);
 
     document.getElementById('csSave')?.addEventListener('click', function () {
         $.post(@json(route('quick.suppliers')), {
@@ -452,6 +502,7 @@ function sumSuppliers(){
             bootstrap.Modal.getInstance(document.getElementById('claimSupplierModal'))?.hide();
             $('#csName,#csBeneficiary,#csPhone,#csAccount,#csReferred').val('');
             $('#csCategory,#csBank').val('').trigger('change');
+            document.getElementById('claimSuppliersForm')?.dispatchEvent(new Event('change'));
             toastr.success(res.message);
         }).fail(function (xhr) {
             var msg = (xhr.responseJSON && (xhr.responseJSON.message || Object.values(xhr.responseJSON.errors || {})[0])) || 'تعذر الحفظ';

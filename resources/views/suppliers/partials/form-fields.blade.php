@@ -33,12 +33,15 @@
             </div>
             <div class="col-md-6">
                 <label class="form-label" for="{{ $ids['category_id'] }}">الفئة <span class="text-danger">*</span></label>
-                <select class="form-select" {!! $attr('category_id') !!} required>
-                    <option value="">اختر الفئة</option>
-                    @foreach ($categories as $category)
-                        <option value="{{ $category->id }}" @selected((string) old('category_id', $supplier->category_id ?? '') === (string) $category->id)>{{ $category->name }}</option>
-                    @endforeach
-                </select>
+                <div class="input-group">
+                    <select class="form-select js-category-select" {!! $attr('category_id') !!} required>
+                        <option value="">اختر الفئة</option>
+                        @foreach ($categories as $category)
+                            <option value="{{ $category->id }}" @selected((string) old('category_id', $supplier->category_id ?? '') === (string) $category->id)>{{ $category->name }}</option>
+                        @endforeach
+                    </select>
+                    <button type="button" class="btn btn-outline-primary js-open-quick-category" title="إضافة فئة">+</button>
+                </div>
             </div>
             <div class="col-md-6">
                 <label class="form-label" for="{{ $ids['phone'] }}">الهاتف</label>

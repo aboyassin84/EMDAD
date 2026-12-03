@@ -1,5 +1,111 @@
 window.$ = window.jQuery;
 
+window.emdadDraft = {
+    key: function (name) {
+        return 'emdad.form.' + name;
+    },
+    load: function (name) {
+        try {
+            return JSON.parse(localStorage.getItem(this.key(name)) || 'null');
+        } catch (e) {
+            return null;
+        }
+    },
+    save: function (name, payload) {
+        try {
+            localStorage.setItem(this.key(name), JSON.stringify({ t: Date.now(), data: payload }));
+        } catch (e) {}
+    },
+    clear: function (name) {
+        localStorage.removeItem(this.key(name));
+    },
+    unpack: function (name, stamp) {
+        const packed = this.load(name);
+        if (!packed || !packed.data) return null;
+        if (stamp !== undefined && Number(packed.data.stamp || 0) !== Number(stamp)) return null;
+        return packed.data;
+    },
+    bind: function (form, name, collect) {
+        if (!form || !name) return;
+        let timer = null;
+        const persist = function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+                window.emdadDraft.save(name, collect());
+            }, 250);
+        };
+        form.addEventListener('input', persist);
+        form.addEventListener('change', persist);
+        form.addEventListener('submit', function () {
+            window.emdadDraft.clear(name);
+        });
+    }
+};
+
+window.appendCategoryOption = function (id, text, preferSelect) {
+    document.querySelectorAll('select.js-category-select').forEach(function (select) {
+        if ([].some.call(select.options, function (o) { return String(o.value) === String(id); })) {
+            return;
+        }
+        select.append(new Option(text, id, false, false));
+    });
+    const target = preferSelect || window._emdadCategoryTarget;
+    if (target) {
+        target.disabled = false;
+        target.value = String(id);
+        if (window.jQuery) {
+            jQuery(target).prop('disabled', false).val(String(id)).trigger('change');
+        }
+    }
+};
+
+document.addEventListener('click', function (event) {
+    const btn = event.target.closest('.js-open-quick-category');
+    if (!btn) return;
+    event.preventDefault();
+    const group = btn.closest('.input-group');
+    window._emdadCategoryTarget = group ? group.querySelector('select') : null;
+    const modalEl = document.getElementById('quickCategoryModal');
+    if (!modalEl) return;
+    const modal = (bootstrap.Modal.getInstance && bootstrap.Modal.getInstance(modalEl)) || new bootstrap.Modal(modalEl);
+    modal.show();
+    setTimeout(function () {
+        modalEl.style.zIndex = 2070;
+        const backs = document.querySelectorAll('.modal-backdrop');
+        if (backs.length) backs[backs.length - 1].style.zIndex = 2065;
+        const input = document.getElementById('qcName');
+        if (input) input.focus();
+    }, 50);
+});
+
+document.addEventListener('click', function (event) {
+    if (event.target.id !== 'qcSave' && !event.target.closest('#qcSave')) return;
+    const name = (document.getElementById('qcName') || {}).value;
+    const modalEl = document.getElementById('quickCategoryModal');
+    const url = modalEl && modalEl.dataset.url;
+    const save = function () {
+        if (!url) return;
+        $.post(url, { name: name }).done(function (res) {
+            window.appendCategoryOption(res.id, res.text);
+            const instance = bootstrap.Modal.getInstance && bootstrap.Modal.getInstance(modalEl);
+            if (instance) instance.hide();
+            if (document.getElementById('qcName')) document.getElementById('qcName').value = '';
+            if (window.toastr) toastr.success(res.message);
+        }).fail(function (xhr) {
+            var msg = (xhr.responseJSON && (xhr.responseJSON.message || Object.values(xhr.responseJSON.errors || {})[0])) || 'تعذر الحفظ';
+            if (Array.isArray(msg)) msg = msg[0];
+            if (window.toastr) toastr.error(msg);
+        });
+    };
+    if (window.emdadConfirm) {
+        window.emdadConfirm({ title: 'تأكيد حفظ الفئة' }).then(function (r) {
+            if (r.isConfirmed) save();
+        });
+    } else {
+        save();
+    }
+});
+
 console.log("app.js تم التحميل بنجاح...!");
 console.log($.fn.dataTable.Buttons); // إذا null أو undefined → المشكلة في تحميل المكتبة
 

@@ -60,11 +60,27 @@ class EnforceRoutePermission
         $action = $resolution['effective'] ?? $resolution['action'];
         $actionLabel = $this->registry->actionLabels()[$action] ?? $resolution['action'];
 
-        if (!$this->registry->allows($user, $resolution['module'], $resolution['action'])) {
+        if (! $this->allowsRoute($user, $route, $resolution)) {
             return $this->deny($request, "ليس لديك صلاحية {$actionLabel} في شاشة {$module['label']}.");
         }
 
         return $next($request);
+    }
+
+    private function allowsRoute($user, Route $route, array $resolution): bool
+    {
+        if ($this->registry->allows($user, $resolution['module'], $resolution['action'])) {
+            return true;
+        }
+
+        $name = $route->getName();
+        if (in_array($name, ['quick.categories', 'quick.suppliers'], true)) {
+            return $this->registry->allows($user, 'claims', 'create')
+                || $this->registry->allows($user, 'suppliers', 'create')
+                || $this->registry->allows($user, 'categories', 'create');
+        }
+
+        return false;
     }
 
     private function requiresAuth(Route $route): bool

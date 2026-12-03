@@ -16,7 +16,7 @@
     </div>
     @include('partials.alerts')
 
-    <form method="POST" action="{{ route('claims.store') }}" enctype="multipart/form-data" data-confirm-title="تأكيد إصدار المطالبة المالية">
+    <form method="POST" action="{{ route('claims.store') }}" enctype="multipart/form-data" id="claimForm" data-confirm-title="تأكيد إصدار المطالبة المالية">
         @csrf
         <div class="emdad-panel mb-3">
             <div class="emdad-panel-head">نوع المطالبة</div>
@@ -281,6 +281,8 @@ function toggleClaimType(){
     const body = document.getElementById('claimSuppliersBody');
     const tpl = document.getElementById('claimSupplierTpl').innerHTML;
     const existing = @json(old('supplier_lines', []));
+    const hasOld = @json(session()->hasOldInput());
+    const draftKey = 'claim.create';
     function bindRow(row){
         const sel = row.querySelector('.claim-supplier');
         function fillBank(){
@@ -308,8 +310,7 @@ function toggleClaimType(){
         sumSuppliers();
     }
     document.getElementById('addClaimSupplier').addEventListener('click', function(){ addRow(); });
-    if (existing.length) existing.forEach(addRow);
-    else addRow();
+    window.addClaimSupplierRow = addRow;
 
     let eidx = 0;
     const expBody = document.getElementById('claimExpensesBody');
@@ -346,7 +347,72 @@ function toggleClaimType(){
             btn.disabled = true;
         });
     });
-    if (existingExp.length) existingExp.forEach(addExpense);
+    function collectClaimDraft() {
+        const suppliers = [];
+        document.querySelectorAll('#claimSuppliersBody .claim-sup-row').forEach(function (row) {
+            suppliers.push({
+                supplier_id: row.querySelector('.claim-supplier')?.value || '',
+                description: row.querySelector('[name*="[description]"]')?.value || '',
+                amount: row.querySelector('.claim-amt')?.value || ''
+            });
+        });
+        const expenses = [];
+        document.querySelectorAll('#claimExpensesBody .claim-exp-row').forEach(function (row) {
+            expenses.push({
+                id: row.querySelector('[name*="[id]"]')?.value || '',
+                title: row.querySelector('[name*="[title]"]')?.value || '',
+                amount: row.querySelector('.claim-exp-amt')?.value || ''
+            });
+        });
+        return {
+            stamp: 0,
+            type: document.querySelector('input[name="type"]:checked')?.value || 'suppliers',
+            claim_date: document.querySelector('[name="claim_date"]')?.value || '',
+            project_id: document.getElementById('claimProject')?.value || '',
+            notes: document.querySelector('#claimForm [name="notes"]')?.value || '',
+            amount: document.querySelector('#fundingPane [name="amount"]')?.value || '',
+            settle_now: document.getElementById('settleNow')?.checked ? 1 : 0,
+            received_amount: document.querySelector('[name="received_amount"]')?.value || '',
+            suppliers: suppliers,
+            expenses: expenses
+        };
+    }
+
+    let suppliersToLoad = Array.isArray(existing) ? existing : [];
+    let expensesToLoad = Array.isArray(existingExp) ? existingExp : [];
+    if (!hasOld && window.emdadDraft) {
+        const draft = window.emdadDraft.unpack(draftKey, 0);
+        if (draft) {
+            if (draft.type) {
+                const typeEl = document.querySelector('input[name="type"][value="' + draft.type + '"]');
+                if (typeEl) { typeEl.checked = true; toggleClaimType(); }
+            }
+            if (draft.claim_date) document.querySelector('[name="claim_date"]').value = draft.claim_date;
+            if (draft.project_id) {
+                const p = document.getElementById('claimProject');
+                if (p) { p.value = draft.project_id; if (window.jQuery) jQuery(p).val(draft.project_id).trigger('change'); }
+            }
+            if (draft.notes) {
+                const n = document.querySelector('#claimForm [name="notes"]');
+                if (n) n.value = draft.notes;
+            }
+            if (draft.amount) {
+                const a = document.querySelector('#fundingPane [name="amount"]');
+                if (a) a.value = draft.amount;
+            }
+            if (draft.settle_now) {
+                document.getElementById('settleNow').checked = true;
+                document.getElementById('receivedNowBox').classList.remove('d-none');
+            }
+            if (draft.received_amount) document.querySelector('[name="received_amount"]').value = draft.received_amount;
+            if (draft.suppliers && draft.suppliers.length) suppliersToLoad = draft.suppliers;
+            if (draft.expenses && draft.expenses.length) expensesToLoad = draft.expenses;
+        }
+    }
+    if (suppliersToLoad.length) suppliersToLoad.forEach(addRow);
+    else addRow();
+    if (expensesToLoad.length) expensesToLoad.forEach(addExpense);
+    if (window.emdadDraft) window.emdadDraft.bind(document.getElementById('claimForm'), draftKey, collectClaimDraft);
 
     document.getElementById('csSave').addEventListener('click', function () {
         $.post('{{ route('quick.suppliers') }}', {
@@ -373,6 +439,7 @@ function toggleClaimType(){
             bootstrap.Modal.getInstance(document.getElementById('claimSupplierModal')).hide();
             $('#csName,#csBeneficiary,#csPhone,#csAccount,#csReferred').val('');
             $('#csCategory,#csBank').val('').trigger('change');
+            document.getElementById('claimForm')?.dispatchEvent(new Event('change'));
             toastr.success(res.message);
         }).fail(function (xhr) {
             var msg = (xhr.responseJSON && (xhr.responseJSON.message || Object.values(xhr.responseJSON.errors || {})[0])) || 'تعذر الحفظ';

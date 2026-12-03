@@ -1005,3 +1005,8 @@ table.dataTable tbody tr:nth-child(even) td,
     background: #f7f4ea;
 }
 .select2-container--open { z-index: 2060; }
+.input-group .select2-container {
+    flex: 1 1 auto;
+    width: auto !important;
+}
+#quickCategoryModal { z-index: 2070; }
