@@ -65,6 +65,7 @@ return new class extends Migration
             $table->decimal('total_profit', 15, 3)->default(0);
             $table->decimal('total_after_profit', 15, 3)->default(0);
             $table->decimal('profit_percent', 8, 3)->default(0);
+            $table->decimal('credit_applied', 15, 3)->default(0);
             $table->string('payment_status')->default('unpaid');
             $table->timestamp('paid_at')->nullable();
             $table->timestamp('handed_over_at')->nullable();

@@ -77,7 +77,7 @@
 
         <div id="suppliersPane">
             <div class="alert alert-dark">
-                حدّد المشروع ثم كل مورد بإجمالي المبلغ المعتمد له. الأصناف تُدخل لاحقاً في فاتورة المطالبة، ويمكن إدخال أكثر من صنف لنفس المورد.
+                أدخل لكل مورد <strong>المبلغ الصافي الذي سيُحوَّل له</strong>. إذا كان له رصيد مرتجع يظهر بجانب اسمه فخصمه أنت من المبلغ. الأصناف تُدخل لاحقاً في الفاتورة بسعر الشراء الكامل.
             </div>
             <div class="emdad-panel mb-3">
                 <div class="emdad-panel-head d-flex justify-content-between align-items-center">
@@ -93,7 +93,7 @@
                                 <th>رقم الحساب</th>
                                 <th>اسم المستفيد</th>
                                 <th>البيان</th>
-                                <th style="min-width:140px">السعر المعتمد</th>
+                                <th style="min-width:140px">الصافي للتحويل</th>
                                 <th></th>
                             </tr>
                         </thead>

@@ -545,9 +545,6 @@ class ClaimController extends Controller
     private function supplierLinePayload(Supplier $supplier, array $line, $existing = null, ?float $remainingCredit = null): array
     {
         $amount = (float) $line['amount'];
-        $available = $remainingCredit ?? ($supplier->creditBalance() + (float) ($existing?->credit_applied ?? 0));
-        $credit = min(max(0, $available), $amount);
-
         return [
             'supplier_id' => $supplier->id,
             'supplier_name' => $supplier->name,
@@ -556,7 +553,7 @@ class ClaimController extends Controller
             'account_number' => $supplier->account_number,
             'description' => $line['description'] ?? null,
             'amount' => $amount,
-            'credit_applied' => $credit,
+            'credit_applied' => 0,
         ];
     }
 

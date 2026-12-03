@@ -21,6 +21,7 @@ class PurchaseInvoice extends Model
         'total_profit',
         'total_after_profit',
         'profit_percent',
+        'credit_applied',
         'payment_status',
         'paid_at',
         'handed_over_at',
@@ -35,6 +36,7 @@ class PurchaseInvoice extends Model
         'total_profit' => 'decimal:3',
         'total_after_profit' => 'decimal:3',
         'profit_percent' => 'decimal:3',
+        'credit_applied' => 'decimal:3',
     ];
 
     public function project()
@@ -170,14 +172,57 @@ class PurchaseInvoice extends Model
         return $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
     }
 
+    public function goodsCost(): float
+    {
+        $this->loadMissing('items.returns');
+
+        return Money::round($this->items->sum(fn ($line) => $line->netLineCost()));
+    }
+
+    public function applySupplierCredits(): float
+    {
+        $this->loadMissing(['items.returns', 'claim.suppliers']);
+        if (! $this->claim) {
+            $this->credit_applied = 0;
+
+            return 0.0;
+        }
+        $applied = 0.0;
+
+        foreach ($this->items->groupBy(fn ($line) => (int) $line->supplier_id) as $supplierId => $lines) {
+            if ($supplierId < 1) {
+                continue;
+            }
+            $goods = Money::round($lines->sum(fn ($line) => $line->netLineCost()));
+            if ($goods <= 0) {
+                continue;
+            }
+            $supplier = Supplier::query()->find($supplierId);
+            if (! $supplier) {
+                continue;
+            }
+            $claimLine = $this->claim?->suppliers->firstWhere('supplier_id', $supplierId);
+            $already = (float) ($claimLine?->credit_applied ?? 0);
+            $apply = min($supplier->creditBalance() + $already, $goods);
+            $applied += $apply;
+            $claimLine?->update(['credit_applied' => $apply]);
+        }
+
+        $this->credit_applied = Money::round($applied);
+
+        return (float) $this->credit_applied;
+    }
+
     public function recalculateTotals(): void
     {
-        $cost = Money::round($this->items->sum('line_cost'));
-        $after = Money::round($this->items->sum('line_after_profit'));
+        $this->loadMissing('items.returns');
+        $cost = $this->goodsCost();
+        $after = Money::round($this->items->sum(fn ($line) => $line->netLineAfter()));
         $profit = Money::round($after - $cost);
+        $credit = min((float) $this->credit_applied, $cost);
 
-        $this->total_cost = $cost;
-        $this->total_after_profit = $after;
+        $this->total_cost = Money::round($cost - $credit);
+        $this->total_after_profit = Money::round(max(0, $after - $credit));
         $this->total_profit = $profit;
         $this->profit_percent = $cost > 0 ? Money::round(($profit / $cost) * 100) : 0;
     }

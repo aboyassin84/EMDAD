@@ -32,6 +32,13 @@
     $lineSuppliers = $claimSuppliers->isNotEmpty()
         ? $suppliers->whereIn('id', $claimSuppliers->pluck('id'))
         : $suppliers;
+    $supplierCredits = $claim
+        ? $lineSuppliers->mapWithKeys(function ($supplier) use ($claim) {
+            $already = (float) ($claim->suppliers->firstWhere('supplier_id', $supplier->id)?->credit_applied ?? 0);
+
+            return [$supplier->id => round($supplier->creditBalance() + $already, 3)];
+        })
+        : collect();
     $invoiceItemCatalog = $items->map(function ($item) use ($lastPurchases) {
         $last = $lastPurchases[$item->id] ?? null;
 
@@ -41,7 +48,7 @@
             'id' => $item->id,
             'name' => $item->name,
             'category_name' => $categoryName,
-            'text' => $categoryName ? $item->name.' ('.$categoryName.')' : $item->name,
+            'text' => $item->name,
             'category_id' => $item->category_id,
             'profit' => (float) $item->default_profit_percent,
             'unit' => $item->unit,
@@ -86,20 +93,19 @@
                 الفاتورة مرتبطة بالمطالبة <strong>{{ $claim->number }}</strong>
                 — مشروع <strong>{{ $claim->project->name ?? '—' }}</strong>
                 — قيمة المطالبة <strong>@money($claim->total_cost)</strong>
-                — جزء الموردين للفاتورة <strong>@money($claim->supplierTotal())</strong>
+                — صافي التحويل للموردين <strong>@money($claim->supplierTotal())</strong>
                 @if ($claim->expenseTotal() > 0)
                     — مصروفات ضمن المطالبة <strong>@money($claim->expenseTotal())</strong>
                 @endif
-                <div class="small mt-1">يمكن إدخال أكثر من صنف لنفس المورد. الفاتورة تُطابق إجمالي الموردين وليس المصروفات المضافة على المطالبة.</div>
+                <div class="small mt-1">أدخل الأصناف بسعر الشراء الكامل. رصيد المرتجع يُخصم تلقائياً من إجمالي الفاتورة.</div>
             </div>
             <a href="{{ route('claims.show', $claim) }}" class="btn btn-sm btn-outline-light">عرض المطالبة</a>
         </div>
+        <div id="creditAlert" class="alert alert-warning fw-bold d-none"></div>
         <div id="claimMismatch" class="alert alert-warning fw-bold d-none">
-            تنبيه: إجمالي الفاتورة الأصلي لا يساوي قيمة المطالبة.
+            تنبيه: إجمالي الفاتورة بعد الخصم لا يساوي صافي المطالبة.
         </div>
-        <div id="claimOverrun" class="alert alert-danger fw-bold d-none">
-            لا يمكن حفظ الفاتورة: أصناف أحد الموردين تتجاوز المبلغ المعتمد له في المطالبة.
-        </div>
+        <div id="claimOverrun" class="alert alert-warning fw-bold d-none"></div>
     @endif
 
     <form method="POST" action="{{ $editing ? route('invoices.update', $invoice) : route('invoices.store') }}" enctype="multipart/form-data" id="invoiceForm" data-confirm-title="تأكيد حفظ الفاتورة">
@@ -236,7 +242,7 @@
             @endif
             <div class="col-md-{{ $claim ? '3' : '4' }}">
                 <div class="invoice-sum-card original">
-                    <div class="label">الإجمالي الأصلي</div>
+                    <div class="label">إجمالي الفاتورة</div>
                     <div class="value" id="sumCost">0.000</div>
                 </div>
             </div>
@@ -330,6 +336,7 @@
     const existing = @json($existingLines);
     const claimAmount = @json($claimAmount);
     const claimSuppliers = @json($claimSuppliers);
+    const supplierCredits = @json($supplierCredits ?? new \stdClass());
     window.invoiceItemCatalog = @json($invoiceItemCatalog);
 
     function money(n) { return (Math.round(n * 1000) / 1000).toFixed(3); }
@@ -353,9 +360,6 @@
             cost += parseFloat(row.querySelector('.line-cost').value) || 0;
             after += parseFloat(row.querySelector('.line-after').value) || 0;
         });
-        document.getElementById('sumCost').textContent = money(cost);
-        document.getElementById('sumAfter').textContent = money(after);
-        document.getElementById('sumProfit').textContent = money(after - cost);
         const bySupplier = {};
         document.querySelectorAll('.invoice-line').forEach(function (row) {
             const sid = row.querySelector('.line-supplier')?.value;
@@ -363,35 +367,57 @@
             if (!sid) return;
             bySupplier[sid] = (bySupplier[sid] || 0) + lineCost;
         });
+        let credit = 0;
+        Object.keys(bySupplier).forEach(function (sid) {
+            const avail = parseFloat((supplierCredits && supplierCredits[sid]) || 0) || 0;
+            credit += Math.min(Math.max(0, avail), bySupplier[sid]);
+        });
+        const netCost = Math.max(0, cost - credit);
+        const netAfter = Math.max(0, after - credit);
+        document.getElementById('sumCost').textContent = money(netCost);
+        document.getElementById('sumAfter').textContent = money(netAfter);
+        document.getElementById('sumProfit').textContent = money(after - cost);
+        const creditBox = document.getElementById('creditAlert');
+        if (creditBox) {
+            creditBox.classList.toggle('d-none', credit <= 0.0005);
+            if (credit > 0.0005) {
+                creditBox.textContent = 'تنبيه: يُخصم رصيد مرتجع ' + money(credit) + ' من أصناف الفاتورة ' + money(cost) + '. إجمالي الفاتورة يصبح ' + money(netCost) + '.';
+            }
+        }
         document.querySelectorAll('[data-claim-supplier]').forEach(function (cell) {
-            cell.textContent = money(bySupplier[cell.dataset.claimSupplier] || 0);
+            const sid = cell.dataset.claimSupplier;
+            const entered = bySupplier[sid] || 0;
+            const avail = parseFloat((supplierCredits && supplierCredits[sid]) || 0) || 0;
+            cell.textContent = money(Math.max(0, entered - Math.min(Math.max(0, avail), entered)));
         });
         let overMessages = [];
         let warnMessages = [];
         (claimSuppliers || []).forEach(function (sup) {
             const entered = bySupplier[String(sup.id)] || 0;
+            const avail = parseFloat((supplierCredits && supplierCredits[String(sup.id)]) || 0) || 0;
+            const net = Math.max(0, entered - Math.min(Math.max(0, avail), entered));
             const row = document.querySelector('[data-supplier-row="' + sup.id + '"]');
-            const over = entered - sup.amount > 0.0005;
-            const matched = Math.abs(entered - sup.amount) <= 0.0005;
+            const over = net - sup.amount > 0.0005;
+            const matched = Math.abs(net - sup.amount) <= 0.0005;
             if (row) {
                 row.classList.toggle('is-unbalanced', !matched);
                 row.classList.toggle('is-balanced', matched);
                 row.classList.remove('table-danger');
             }
             if (over) {
-                overMessages.push(sup.name + ': المدخل ' + money(entered) + ' يتجاوز المعتمد ' + money(sup.amount));
-            } else if (Math.abs(entered - sup.amount) > 0.0005) {
-                warnMessages.push(sup.name + ': المدخل ' + money(entered) + ' والمطالبة ' + money(sup.amount));
+                overMessages.push(sup.name + ': بعد الخصم ' + money(net) + ' وصافي المطالبة ' + money(sup.amount));
+            } else if (Math.abs(net - sup.amount) > 0.0005) {
+                warnMessages.push(sup.name + ': بعد الخصم ' + money(net) + ' وصافي المطالبة ' + money(sup.amount));
             }
         });
-        if (claimAmount !== null && Math.abs(cost - claimAmount) > 0.0005 && !overMessages.length) {
-            warnMessages.unshift('إجمالي الفاتورة الأصلي (' + money(cost) + ') لا يساوي إجمالي الموردين في المطالبة (' + money(claimAmount) + ').');
+        if (claimAmount !== null && Math.abs(netCost - claimAmount) > 0.0005 && !overMessages.length) {
+            warnMessages.unshift('إجمالي الفاتورة (' + money(netCost) + ') لا يساوي صافي المطالبة (' + money(claimAmount) + ').');
         }
         const overBox = document.getElementById('claimOverrun');
         if (overBox) {
             overBox.classList.toggle('d-none', overMessages.length === 0);
             if (overMessages.length) {
-                overBox.textContent = 'لا يمكن حفظ الفاتورة حتى يتم التصحيح: ' + overMessages.join(' — ');
+                overBox.textContent = 'تنبيه: ' + overMessages.join(' — ') + '. يُحفظ إذا كان الفرق رصيد مرتجع.';
             }
         }
         const box = document.getElementById('claimMismatch');
@@ -403,9 +429,9 @@
             }
         }
         const saveBtn = document.getElementById('saveInvoiceBtn');
-        if (saveBtn) saveBtn.disabled = overMessages.length > 0;
-        window.invoiceHasOverrun = overMessages.length > 0;
-        window.invoiceOverrunText = overMessages.join(' — ');
+        if (saveBtn) saveBtn.disabled = false;
+        window.invoiceHasOverrun = false;
+        window.invoiceOverrunText = '';
     }
 
     function bindRow(row) {
@@ -451,9 +477,7 @@
     }
 
     function itemLabel(item) {
-        const name = item.name || item.text || '';
-        const cat = item.category_name || '';
-        return cat ? name + ' (' + cat + ')' : name;
+        return item.name || item.text || '';
     }
 
     function makeItemOption(item, selected) {

@@ -138,20 +138,24 @@
                         <td>{{ $loop->iteration }}</td>
                         <td>{{ $line->supplierName() }}</td>
                         <td class="item">{{ $line->item->name ?? '—' }}</td>
-                        <td>@money($line->quantity)</td>
+                        <td>@money($line->remainingQuantity())</td>
                         <td>@money($line->unit_cost)</td>
                         <td>{{ \App\Support\Money::format($line->profit_percent) }}%</td>
-                        <td class="profit">@money($line->line_profit)</td>
-                        <td>@money($line->line_cost)</td>
-                        <td>@money($line->line_after_profit)</td>
+                        <td class="profit">@money($line->netLineProfit())</td>
+                        <td>@money($line->netLineCost())</td>
+                        <td>@money($line->netLineAfter())</td>
                     </tr>
                 @endforeach
             </tbody>
         </table>
 
+        @if ((float) $invoice->credit_applied > 0)
+            <p class="note fw-bold">خصم رصيد مرتجع: @money($invoice->credit_applied) من أصناف @money($invoice->goodsCost()) — صافي الفاتورة @money($invoice->total_cost)</p>
+        @endif
+
         <div class="sums">
             <div class="sum orig">
-                <div class="k">الإجمالي الأصلي</div>
+                <div class="k">إجمالي الفاتورة</div>
                 <div class="v">@money($invoice->total_cost)</div>
             </div>
             <div class="sum prof">

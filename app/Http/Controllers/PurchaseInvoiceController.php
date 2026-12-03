@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\PurchaseInvoice;
 use App\Models\PurchaseInvoiceItem;
 use App\Models\Supplier;
+use App\Models\SupplierReturn;
 use App\Support\Money;
 use App\Support\Period;
 use App\Support\SecureUpload;
@@ -110,7 +111,6 @@ class PurchaseInvoiceController extends Controller
         $this->assertLineItemsMatchSupplierCategory($data);
 
         $claim = FinancialClaim::with(['purchaseInvoice', 'suppliers'])->findOrFail($data['financial_claim_id']);
-        $this->assertSupplierTotalsDoNotExceedClaim($data, $claim);
 
         if (! $claim->isSuppliers() || $claim->purchaseInvoice) {
             return back()->with('error', 'لا يمكن ربط الفاتورة بهذه المطالبة.')->withInput();
@@ -174,9 +174,6 @@ class PurchaseInvoiceController extends Controller
         $data = $this->validated($request);
         $this->assertLineItemsMatchSupplierCategory($data);
         $invoice->load('claim.suppliers');
-        if ($invoice->claim) {
-            $this->assertSupplierTotalsDoNotExceedClaim($data, $invoice->claim);
-        }
 
         DB::transaction(function () use ($invoice, $data, $request) {
             $invoice->update([
@@ -202,6 +199,8 @@ class PurchaseInvoiceController extends Controller
             return back()->with('error', 'لا يمكن حذف فاتورة مسددة أو مدرجة في مطالبة.');
         }
 
+        $invoice->load('claim.suppliers');
+        $invoice->claim?->suppliers()->update(['credit_applied' => 0]);
         $invoice->delete();
 
         return redirect()->route('invoices.index')->with('success', 'تم حذف الفاتورة.');
@@ -209,7 +208,7 @@ class PurchaseInvoiceController extends Controller
 
     public function print(PurchaseInvoice $invoice): View
     {
-        $invoice->load(['project', 'supplier', 'claim', 'items.item', 'items.supplier', 'creator']);
+        $invoice->load(['project', 'supplier', 'claim', 'items.item', 'items.supplier', 'items.returns', 'creator']);
 
         return view('invoices.print', compact('invoice'));
     }
@@ -239,7 +238,7 @@ class PurchaseInvoiceController extends Controller
         }
 
         $amount = round($qty * (float) $line->unit_cost, 3);
-        \App\Models\SupplierReturn::create([
+        SupplierReturn::create([
             'supplier_id' => $line->supplier_id ?: $invoice->supplier_id,
             'purchase_invoice_id' => $invoice->id,
             'purchase_invoice_item_id' => $line->id,
@@ -251,7 +250,12 @@ class PurchaseInvoiceController extends Controller
             'created_by' => auth()->id(),
         ]);
 
-        return back()->with('success', 'تم تسجيل المرتجع وإضافة رصيد للمورد بمبلغ '.\App\Support\Money::format($amount).'.');
+        $invoice->load(['items.returns', 'claim.suppliers']);
+        $invoice->applySupplierCredits();
+        $invoice->recalculateTotals();
+        $invoice->save();
+
+        return back()->with('success', 'تم تسجيل المرتجع وخصمه من إجمالي الفاتورة بمبلغ '.\App\Support\Money::format($amount).'.');
     }
 
     public function destroyAttachment(PurchaseInvoice $invoice, Attachment $attachment): RedirectResponse
@@ -340,35 +344,6 @@ class PurchaseInvoiceController extends Controller
         ]);
     }
 
-    private function assertSupplierTotalsDoNotExceedClaim(array $data, FinancialClaim $claim): void
-    {
-        $claimed = $claim->suppliers
-            ->groupBy('supplier_id')
-            ->map(fn ($rows) => Money::round($rows->sum('amount')));
-
-        $entered = collect($data['lines'])->groupBy('supplier_id')->map(function ($lines) {
-            return Money::round($lines->sum(fn ($line) => (float) $line['quantity'] * (float) $line['unit_cost']));
-        });
-
-        $messages = [];
-        foreach ($entered as $supplierId => $total) {
-            if (! $claimed->has($supplierId)) {
-                continue;
-            }
-            $limit = (float) $claimed->get($supplierId);
-            if ($total > $limit + 0.0005) {
-                $name = $claim->suppliers->firstWhere('supplier_id', $supplierId)?->supplier_name ?? 'المورد';
-                $messages[] = $name.': المدخل '.Money::format($total).' يتجاوز المعتمد في المطالبة '.Money::format($limit).'.';
-            }
-        }
-
-        if ($messages) {
-            throw ValidationException::withMessages([
-                'lines' => 'لا يمكن حفظ الفاتورة لأن أصناف بعض الموردين تتجاوز مبلغ المطالبة. '.implode(' ', $messages),
-            ]);
-        }
-    }
-
     private function storeSupplierFiles(Request $request, PurchaseInvoice $invoice): void
     {
         $bags = $request->file('supplier_files', []);
@@ -439,7 +414,8 @@ class PurchaseInvoiceController extends Controller
             ]);
         }
 
-        $invoice->load('items');
+        $invoice->load(['items.returns', 'claim.suppliers']);
+        $invoice->applySupplierCredits();
         $invoice->recalculateTotals();
         $invoice->save();
     }

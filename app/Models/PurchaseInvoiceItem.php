@@ -60,6 +60,21 @@ class PurchaseInvoiceItem extends Model
         return max(0, (float) $this->quantity - $this->returnedQuantity());
     }
 
+    public function netLineCost(): float
+    {
+        return Money::round($this->remainingQuantity() * (float) $this->unit_cost);
+    }
+
+    public function netLineAfter(): float
+    {
+        return Money::round($this->remainingQuantity() * (float) $this->unit_after_profit);
+    }
+
+    public function netLineProfit(): float
+    {
+        return Money::round($this->netLineAfter() - $this->netLineCost());
+    }
+
     public function stockQuantity(): float
     {
         $returned = $this->relationLoaded('returns')

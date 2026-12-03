@@ -73,10 +73,15 @@
         </div>
     </div>
 
+    @if ((float) $invoice->credit_applied > 0)
+        <div class="alert alert-warning fw-bold">
+            تم خصم رصيد مرتجع @money($invoice->credit_applied) من أصناف الفاتورة @money($invoice->goodsCost()). إجمالي الفاتورة @money($invoice->total_cost).
+        </div>
+    @endif
     <div class="row g-3 mb-3">
         <div class="col-md-4">
             <div class="invoice-sum-card original">
-                <div class="label">الإجمالي الأصلي</div>
+                <div class="label">إجمالي الفاتورة</div>
                 <div class="value">@money($invoice->total_cost)</div>
             </div>
         </div>
@@ -114,9 +119,9 @@
                             <td>@money($line->unit_cost)</td>
                             <td>@money($line->profit_percent) %</td>
                             <td>@money($line->unit_cost * $line->profit_percent / 100)</td>
-                            <td>@money($line->line_profit)</td>
-                            <td>@money($line->line_cost)</td>
-                            <td>@money($line->line_after_profit)</td>
+                            <td>@money($line->netLineProfit())</td>
+                            <td>@money($line->netLineCost())</td>
+                            <td>@money($line->netLineAfter())</td>
                             <td>
                                 @if ($line->remainingQuantity() > 0)
                                     <form method="POST" action="{{ route('invoices.returns.store', $invoice) }}" class="d-flex gap-1" data-confirm-title="تأكيد مرتجع المورد">

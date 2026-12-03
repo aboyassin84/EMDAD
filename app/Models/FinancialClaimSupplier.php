@@ -25,7 +25,7 @@ class FinancialClaimSupplier extends Model
 
     public function netAmount(): float
     {
-        return round((float) $this->amount - (float) $this->credit_applied, 3);
+        return round((float) $this->amount, 3);
     }
 
     public function claim()

@@ -70,19 +70,16 @@ class QuickStoreController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'category_id' => ['required', 'exists:categories,id'],
-            'unit' => ['required', 'string', 'max:50'],
-            'default_profit_percent' => ['required', 'numeric', 'min:0', 'max:1000'],
-            'purchase_price' => ['nullable', 'numeric', 'min:0'],
         ], [
             'name.required' => 'اسم الصنف مطلوب.',
             'category_id.required' => 'الفئة مطلوبة.',
         ]);
 
-        $purchasePrice = $data['purchase_price'] ?? null;
-        unset($data['purchase_price']);
-
         $item = Item::create([
-            ...$data,
+            'name' => $data['name'],
+            'category_id' => $data['category_id'],
+            'unit' => 'قطعة',
+            'default_profit_percent' => 0,
             'created_by' => auth()->id(),
         ]);
 
@@ -96,7 +93,6 @@ class QuickStoreController extends Controller
             'default_profit_percent' => (float) $item->default_profit_percent,
             'category_id' => $item->category_id,
             'category_name' => $item->category?->name,
-            'purchase_price' => $purchasePrice !== null ? (float) $purchasePrice : null,
             'message' => 'تم إضافة الصنف',
         ]);
     }

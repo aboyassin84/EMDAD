@@ -47,9 +47,7 @@
                 <th>رقم الحساب</th>
                 <th>اسم المستفيد</th>
                 <th>البيان</th>
-                <th>المبلغ</th>
-                <th>رصيد</th>
-                <th>الصافي</th>
+                <th>الصافي للتحويل</th>
             </tr>
         </thead>
         <tbody>
@@ -61,15 +59,13 @@
                     <td>{{ $row->account_number ?: '—' }}</td>
                     <td>{{ $row->beneficiary_name ?: '—' }}</td>
                     <td>{{ $row->description ?: '—' }}</td>
-                    <td>@money($row->amount)</td>
-                    <td>@money($row->credit_applied)</td>
                     <td>@money($row->netAmount())</td>
                 </tr>
             @endforeach
         </tbody>
         <tfoot>
             <tr>
-                <td colspan="8">إجمالي مطالبة الموردين ({{ $claim->suppliers->count() }})</td>
+                <td colspan="6">إجمالي مطالبة الموردين ({{ $claim->suppliers->count() }})</td>
                 <td>@money($claim->total_cost)</td>
             </tr>
         </tfoot>

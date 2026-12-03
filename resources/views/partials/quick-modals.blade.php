@@ -30,14 +30,17 @@
 </div>
 
 <div class="modal fade" id="quickItemModal" tabindex="-1">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title">إضافة صنف</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-box"></i> صنف جديد</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
             <div class="modal-body">
-                <label class="form-label">اسم الصنف</label>
-                <input class="form-control mb-2" id="qiName">
-                <label class="form-label">الفئة</label>
-                <div class="input-group mb-2">
+                <label class="form-label fw-bold">اسم الصنف</label>
+                <input class="form-control mb-3" id="qiName" placeholder="مثال: شاشات LED" autofocus>
+                <label class="form-label fw-bold">الفئة</label>
+                <div class="input-group">
                     <select class="form-select" id="qiCategory">
                         <option value="">اختر الفئة</option>
                         @foreach ($categories as $category)
@@ -46,14 +49,10 @@
                     </select>
                     <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quickCategoryModal">+</button>
                 </div>
-                <label class="form-label">الوحدة</label>
-                <input class="form-control mb-2" id="qiUnit" value="قطعة">
-                <label class="form-label">نسبة الربح الافتراضية %</label>
-                <input type="number" step="0.001" min="0" class="form-control mb-2" id="qiProfit" value="0">
-                <label class="form-label">سعر الشراء</label>
-                <input type="number" step="0.001" min="0" class="form-control" id="qiCost" placeholder="يُملأ في سطر الفاتورة">
+                <div class="form-text mt-2">السعر ونسبة الربح تُدخلان في سطر الفاتورة.</div>
             </div>
             <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
                 <button type="button" class="btn btn-primary" id="qiSave">حفظ</button>
             </div>
         </div>
@@ -135,21 +134,18 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!r.isConfirmed) return;
             $.post('{{ route('quick.items') }}', {
                 name: $('#qiName').val(),
-                category_id: $('#qiCategory').val(),
-                unit: $('#qiUnit').val(),
-                default_profit_percent: $('#qiProfit').val(),
-                purchase_price: $('#qiCost').val()
+                category_id: $('#qiCategory').val()
             }).done(function (res) {
                 window.invoiceItemCatalog = window.invoiceItemCatalog || [];
                 window.invoiceItemCatalog.push({
                     id: res.id,
                     name: res.text,
                     category_name: res.category_name || '',
-                    text: res.category_name ? res.text + ' (' + res.category_name + ')' : res.text,
+                    text: res.text,
                     category_id: res.category_id,
-                    profit: res.default_profit_percent,
+                    profit: 0,
                     unit: res.unit,
-                    lastCost: res.purchase_price != null ? res.purchase_price : '',
+                    lastCost: '',
                     lastProfit: '',
                     lastDate: '',
                     lastInvoice: ''
@@ -165,15 +161,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     lastRow.dataset.skipAuto = '1';
                     last.value = res.id;
                     $(last).val(String(res.id)).trigger('change');
-                    if (res.purchase_price != null && lastRow.querySelector('.cost')) {
-                        lastRow.querySelector('.cost').value = res.purchase_price;
-                        lastRow.querySelector('.profit').value = res.default_profit_percent || 0;
-                        lastRow.querySelector('.qty, .cost, .profit').dispatchEvent(new Event('input'));
-                    }
                     setTimeout(function () { delete lastRow.dataset.skipAuto; }, 0);
                 }
                 bootstrap.Modal.getInstance(document.getElementById('quickItemModal')).hide();
-                $('#qiName,#qiCost').val('');
+                $('#qiName').val('');
                 toastr.success(res.message);
             }).fail(fail);
         });

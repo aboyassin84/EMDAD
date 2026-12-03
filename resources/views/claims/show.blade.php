@@ -90,7 +90,7 @@
             </div>
         </div>
         <div class="emdad-panel mb-3">
-            <div class="emdad-panel-head">موردو المطالبة — إجمالي كل مورد (الأصناف تُدخل في الفاتورة لاحقاً)</div>
+            <div class="emdad-panel-head">موردو المطالبة — المبلغ الصافي للتحويل</div>
             @if ($claim->canEditSuppliers())
                 <form method="POST" action="{{ route('claims.suppliers.update', $claim) }}" data-confirm-title="تأكيد تعديل موردي المطالبة">
                     @csrf @method('PUT')
@@ -98,7 +98,7 @@
                         <table class="table table-bordered text-center align-middle">
                             <thead class="table-dark">
                                 <tr>
-                                    <th>#</th><th>المورد</th><th>المصرف</th><th>رقم الحساب</th><th>اسم المستفيد</th><th>البيان</th><th>المبلغ</th><th>رصيد مستخدم</th><th>المطالب به</th><th></th>
+                                    <th>#</th><th>المورد</th><th>المصرف</th><th>رقم الحساب</th><th>اسم المستفيد</th><th>البيان</th><th>الصافي للتحويل</th><th>رصيد مرتجع متاح</th><th></th>
                                 </tr>
                             </thead>
                             <tbody id="claimSuppliersBody">
@@ -115,8 +115,7 @@
                                         <td>{{ $row->beneficiary_name ?: '—' }}</td>
                                         <td><input type="text" name="supplier_lines[{{ $i }}][description]" class="form-control form-control-sm" value="{{ $row->description }}"></td>
                                         <td><input type="number" step="0.001" min="0.001" name="supplier_lines[{{ $i }}][amount]" class="form-control form-control-sm claim-amt" value="{{ $row->amount }}" required></td>
-                                        <td>@money($row->credit_applied)</td>
-                                        <td class="fw-bold">@money($row->netAmount())</td>
+                                        <td>@money($row->supplier?->creditBalance() ?? 0)</td>
                                         <td>
                                             <button form="del-sup-{{ $row->id }}" class="btn btn-sm btn-outline-danger">حذف</button>
                                         </td>
@@ -153,7 +152,7 @@
                                 <select name="supplier_lines[__i__][supplier_id]" class="form-select claim-supplier claim-supplier-id" required>
                                     <option value="">اختر المورد</option>
                                     @foreach ($suppliers as $supplier)
-                                        <option value="{{ $supplier->id }}" data-bank="{{ $supplier->bank_name }}" data-account="{{ $supplier->account_number }}" data-beneficiary="{{ $supplier->beneficiary_name }}">{{ $supplier->name }}{{ $supplier->creditBalance() > 0 ? ' (رصيد '.$supplier->creditBalance().')' : '' }}</option>
+                                        <option value="{{ $supplier->id }}" data-bank="{{ $supplier->bank_name }}" data-account="{{ $supplier->account_number }}" data-beneficiary="{{ $supplier->beneficiary_name }}" data-credit="{{ $supplier->creditBalance() }}">{{ $supplier->name }}{{ $supplier->creditBalance() > 0 ? ' (رصيد '.$supplier->creditBalance().')' : '' }}</option>
                                     @endforeach
                                 </select>
                             </td>
@@ -162,8 +161,7 @@
                             <td class="cs-beneficiary text-muted">—</td>
                             <td><input type="text" name="supplier_lines[__i__][description]" class="form-control form-control-sm" placeholder="عرض / أصناف"></td>
                             <td><input type="number" step="0.001" min="0.001" name="supplier_lines[__i__][amount]" class="form-control form-control-sm claim-amt" required></td>
-                            <td>—</td>
-                            <td class="text-muted">بعد الحفظ</td>
+                            <td class="cs-credit text-muted">—</td>
                             <td><button type="button" class="btn btn-sm btn-outline-danger cs-remove">حذف</button></td>
                         </tr>
                     </template>
@@ -173,7 +171,7 @@
                     <table class="table table-bordered text-center">
                         <thead class="table-dark">
                             <tr>
-                                <th>#</th><th>المورد</th><th>المصرف</th><th>رقم الحساب</th><th>اسم المستفيد</th><th>البيان</th><th>المبلغ</th><th>رصيد مستخدم</th><th>المطالب به</th>
+                                <th>#</th><th>المورد</th><th>المصرف</th><th>رقم الحساب</th><th>اسم المستفيد</th><th>البيان</th><th>الصافي للتحويل</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -185,8 +183,6 @@
                                     <td>{{ $row->account_number ?: '—' }}</td>
                                     <td>{{ $row->beneficiary_name ?: '—' }}</td>
                                     <td>{{ $row->description ?: '—' }}</td>
-                                    <td>@money($row->amount)</td>
-                                    <td>@money($row->credit_applied)</td>
                                     <td class="fw-bold">@money($row->netAmount())</td>
                                 </tr>
                             @endforeach
@@ -397,6 +393,8 @@ function sumSuppliers(){
             row.querySelector('.cs-beneficiary').textContent = (opt && opt.dataset.beneficiary) ? opt.dataset.beneficiary : '—';
             row.querySelector('.cs-bank').textContent = (opt && opt.dataset.bank) ? opt.dataset.bank : '—';
             row.querySelector('.cs-account').textContent = (opt && opt.dataset.account) ? opt.dataset.account : '—';
+            const creditCell = row.querySelector('.cs-credit');
+            if (creditCell) creditCell.textContent = (opt && opt.dataset.credit) ? money(parseFloat(opt.dataset.credit) || 0) : '—';
         }
         sel.addEventListener('change', fillBank);
         if (window.jQuery) jQuery(sel).on('change', fillBank);
