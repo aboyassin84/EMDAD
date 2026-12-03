@@ -433,7 +433,7 @@ function sumSuppliers(){
 
     const draftKey = @json('claim.show.'.$claim->id);
     const serverStamp = @json($claim->updated_at?->timestamp ?? 0);
-    const hasOld = @json(session()->hasOldInput());
+    const hasOld = @json(is_array(old('supplier_lines')));
     function collectClaimShowDraft() {
         const saved = [];
         const added = [];

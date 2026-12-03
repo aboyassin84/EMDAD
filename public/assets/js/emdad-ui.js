@@ -53,6 +53,10 @@
         }).then(function (result) {
             if (!result.isConfirmed) return;
             form.dataset.emdadConfirmed = '1';
+            const draftKey = form.getAttribute('data-draft-key');
+            if (draftKey && window.emdadDraft) {
+                window.emdadDraft.clear(draftKey);
+            }
             HTMLFormElement.prototype.submit.call(form);
         });
     }, true);

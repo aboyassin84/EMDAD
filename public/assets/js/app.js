@@ -26,19 +26,25 @@ window.emdadDraft = {
         return packed.data;
     },
     bind: function (form, name, collect) {
-        if (!form || !name) return;
-        let timer = null;
-        const persist = function () {
-            clearTimeout(timer);
-            timer = setTimeout(function () {
-                window.emdadDraft.save(name, collect());
-            }, 250);
+        if (!form || !name || typeof collect !== 'function') return;
+        form.setAttribute('data-draft-key', name);
+        const persistNow = function () {
+            window.emdadDraft.save(name, collect());
         };
-        form.addEventListener('input', persist);
-        form.addEventListener('change', persist);
-        form.addEventListener('submit', function () {
-            window.emdadDraft.clear(name);
-        });
+        const persist = function () {
+            clearTimeout(form._emdadDraftTimer);
+            form._emdadDraftTimer = setTimeout(persistNow, 100);
+        };
+        form.addEventListener('input', persist, true);
+        form.addEventListener('change', persist, true);
+        form.addEventListener('click', persist, true);
+        if (window.jQuery) {
+            jQuery(form).on('change.select2 change input', persist);
+        }
+        window.addEventListener('beforeunload', persistNow);
+        window.addEventListener('pagehide', persistNow);
+        form._emdadDraftInterval = setInterval(persistNow, 800);
+        persistNow();
     }
 };
 

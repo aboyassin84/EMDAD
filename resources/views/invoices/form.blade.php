@@ -334,7 +334,7 @@
     const body = document.getElementById('linesBody');
     const tpl = document.getElementById('lineTemplate').innerHTML;
     const existing = @json($existingLines);
-    const hasOld = @json(session()->hasOldInput());
+    const hasOld = @json(is_array(old('lines')));
     const draftKey = @json($editing ? 'invoice.'.$invoice->id : 'invoice.new.'.($claim->id ?? 'none'));
     const serverStamp = @json($editing ? $invoice->updated_at->timestamp : 0);
     const claimAmount = @json($claimAmount);

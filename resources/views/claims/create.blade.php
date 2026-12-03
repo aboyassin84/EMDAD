@@ -280,8 +280,7 @@ function toggleClaimType(){
     let idx = 0;
     const body = document.getElementById('claimSuppliersBody');
     const tpl = document.getElementById('claimSupplierTpl').innerHTML;
-    const existing = @json(old('supplier_lines', []));
-    const hasOld = @json(session()->hasOldInput());
+    const existing = @json(array_values(old('supplier_lines', []) ?: []));
     const draftKey = 'claim.create';
     function bindRow(row){
         const sel = row.querySelector('.claim-supplier');
@@ -307,6 +306,9 @@ function toggleClaimType(){
             row.querySelector('.claim-amt').value = preset.amount || '';
         }
         bindRow(row);
+        if (preset && preset.supplier_id && window.jQuery) {
+            jQuery(row.querySelector('.claim-supplier')).val(String(preset.supplier_id)).trigger('change');
+        }
         sumSuppliers();
     }
     document.getElementById('addClaimSupplier').addEventListener('click', function(){ addRow(); });
@@ -315,7 +317,7 @@ function toggleClaimType(){
     let eidx = 0;
     const expBody = document.getElementById('claimExpensesBody');
     const expTpl = document.getElementById('claimExpenseTpl').innerHTML;
-    const existingExp = @json(old('expense_lines', []));
+    const existingExp = @json(array_values(old('expense_lines', []) ?: []));
     function addExpense(preset){
         expBody.insertAdjacentHTML('beforeend', expTpl.replaceAll('__i__', eidx++));
         const row = expBody.lastElementChild;
@@ -380,8 +382,8 @@ function toggleClaimType(){
 
     let suppliersToLoad = Array.isArray(existing) ? existing : [];
     let expensesToLoad = Array.isArray(existingExp) ? existingExp : [];
-    if (!hasOld && window.emdadDraft) {
-        const draft = window.emdadDraft.unpack(draftKey, 0);
+    if (!suppliersToLoad.length && window.emdadDraft) {
+        const draft = window.emdadDraft.unpack(draftKey);
         if (draft) {
             if (draft.type) {
                 const typeEl = document.querySelector('input[name="type"][value="' + draft.type + '"]');
@@ -405,7 +407,12 @@ function toggleClaimType(){
                 document.getElementById('receivedNowBox').classList.remove('d-none');
             }
             if (draft.received_amount) document.querySelector('[name="received_amount"]').value = draft.received_amount;
-            if (draft.suppliers && draft.suppliers.length) suppliersToLoad = draft.suppliers;
+            if (draft.suppliers && draft.suppliers.length) {
+                const filled = draft.suppliers.filter(function (s) {
+                    return s && (s.supplier_id || s.amount || s.description);
+                });
+                if (filled.length) suppliersToLoad = filled;
+            }
             if (draft.expenses && draft.expenses.length) expensesToLoad = draft.expenses;
         }
     }
