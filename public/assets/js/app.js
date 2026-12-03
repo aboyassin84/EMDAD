@@ -4,20 +4,26 @@ window.emdadDraft = {
     key: function (name) {
         return 'emdad.form.' + name;
     },
-    load: function (name) {
+    readStore: function (store, name) {
         try {
-            return JSON.parse(localStorage.getItem(this.key(name)) || 'null');
+            return JSON.parse(store.getItem(this.key(name)) || 'null');
         } catch (e) {
             return null;
         }
     },
+    load: function (name) {
+        return this.readStore(localStorage, name) || this.readStore(sessionStorage, name);
+    },
     save: function (name, payload) {
         try {
-            localStorage.setItem(this.key(name), JSON.stringify({ t: Date.now(), data: payload }));
+            const json = JSON.stringify({ t: Date.now(), data: payload });
+            localStorage.setItem(this.key(name), json);
+            sessionStorage.setItem(this.key(name), json);
         } catch (e) {}
     },
     clear: function (name) {
-        localStorage.removeItem(this.key(name));
+        try { localStorage.removeItem(this.key(name)); } catch (e) {}
+        try { sessionStorage.removeItem(this.key(name)); } catch (e) {}
     },
     unpack: function (name, stamp) {
         const packed = this.load(name);
@@ -29,7 +35,9 @@ window.emdadDraft = {
         if (!form || !name || typeof collect !== 'function') return;
         form.setAttribute('data-draft-key', name);
         const persistNow = function () {
-            window.emdadDraft.save(name, collect());
+            try {
+                window.emdadDraft.save(name, collect());
+            } catch (e) {}
         };
         const persist = function () {
             clearTimeout(form._emdadDraftTimer);
@@ -37,13 +45,18 @@ window.emdadDraft = {
         };
         form.addEventListener('input', persist, true);
         form.addEventListener('change', persist, true);
-        form.addEventListener('click', persist, true);
+        document.addEventListener('change', function (e) {
+            if (form.contains(e.target)) persist();
+        });
         if (window.jQuery) {
-            jQuery(form).on('change.select2 change input', persist);
+            jQuery(document).on('change.select2', function (e) {
+                if (form.contains(e.target)) persist();
+            });
         }
         window.addEventListener('beforeunload', persistNow);
         window.addEventListener('pagehide', persistNow);
-        form._emdadDraftInterval = setInterval(persistNow, 800);
+        if (form._emdadDraftInterval) clearInterval(form._emdadDraftInterval);
+        form._emdadDraftInterval = setInterval(persistNow, 700);
         persistNow();
     }
 };

@@ -662,24 +662,26 @@ table.dataTable tbody tr:nth-child(even) td,
 }
 
 .claim-type-card input {
-    margin-top: 6px;
-    accent-color: #1a2140;
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
 }
 .claim-type-card {
     display: flex;
     gap: 12px;
     align-items: flex-start;
-    border: 1px solid #e4ded0;
+    border: 2px solid #e4ded0;
     border-radius: 16px;
     padding: 16px;
     background: #fff;
     cursor: pointer;
     height: 100%;
-    transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+    color: inherit;
+    transition: border-color .2s ease, box-shadow .2s ease, background .2s ease, transform .15s ease;
 }
-.claim-type-card.type-invoices { background: #f4f7fb; }
-.claim-type-card.type-funding { background: #f3f8f5; }
-.claim-type-card.type-expenses { background: #fbf7ee; }
+.claim-type-card.type-invoices { background: #eef3fb; border-color: #c5d0e6; }
+.claim-type-card.type-funding { background: #eef8f2; border-color: #b7dcc8; }
+.claim-type-card.type-expenses { background: #fbf7ee; border-color: #ead9a6; }
 .claim-type-card .type-ico {
     width: 38px;
     height: 38px;
@@ -693,10 +695,33 @@ table.dataTable tbody tr:nth-child(even) td,
 .type-invoices .type-ico { background: #1a2140; }
 .type-funding .type-ico { background: #2f7a5c; }
 .type-expenses .type-ico { background: #c9a227; }
-.claim-type-card.active {
-    border-color: #c9a227;
-    box-shadow: 0 8px 18px rgba(26, 33, 64, .08);
-    background: #fff;
+.claim-type-card.active.type-invoices {
+    background: #1a2140;
+    border-color: #1a2140;
+    color: #fff;
+    box-shadow: 0 10px 22px rgba(26, 33, 64, .28);
+}
+.claim-type-card.active.type-invoices .small { color: #f0d39a !important; }
+.claim-type-card.active.type-funding {
+    background: #2f7a5c;
+    border-color: #2f7a5c;
+    color: #fff;
+    box-shadow: 0 10px 22px rgba(47, 122, 92, .28);
+}
+.claim-type-card.active.type-funding .small { color: #d9f5e8 !important; }
+.claim-type-card.active .type-ico {
+    background: rgba(255,255,255,.18);
+    color: #f0d39a;
+}
+#suppliersPane.is-locked .table-responsive {
+    opacity: .45;
+    pointer-events: none;
+}
+.claim-new-supplier-btn {
+    background: #c9a227 !important;
+    border-color: #c9a227 !important;
+    color: #1a2140 !important;
+    font-weight: 800;
 }
 
 .last-buy {

@@ -76,13 +76,14 @@
         </div>
 
         <div id="suppliersPane">
-            <div class="alert alert-dark">
+            <div class="alert alert-dark" id="claimSuppliersHint">
                 أدخل لكل مورد <strong>المبلغ الصافي الذي سيُحوَّل له</strong>. إذا كان له رصيد مرتجع يظهر بجانب اسمه فخصمه أنت من المبلغ. الأصناف تُدخل لاحقاً في الفاتورة بسعر الشراء الكامل.
             </div>
+            <div class="alert alert-warning fw-bold d-none" id="claimProjectFirst">اختر المشروع أولاً ثم أضف الموردين.</div>
             <div class="emdad-panel mb-3">
                 <div class="emdad-panel-head d-flex justify-content-between align-items-center">
                     <span>موردو المطالبة</span>
-                    <button type="button" class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#claimSupplierModal">مورد جديد</button>
+                    <button type="button" class="btn btn-sm claim-new-supplier-btn" id="openClaimSupplierModal">مورد جديد</button>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-bordered text-center align-middle mb-0">
@@ -258,30 +259,48 @@
 function money(n){ return (Math.round(n*1000)/1000).toFixed(3); }
 function sumSuppliers(){
     let t=0;
-    document.querySelectorAll('.claim-amt').forEach(function(el){ t += parseFloat(el.value)||0; });
-    document.querySelectorAll('.claim-exp-amt').forEach(function(el){ t += parseFloat(el.value)||0; });
+    document.querySelectorAll('#claimSuppliersBody .claim-amt').forEach(function(el){ t += parseFloat(el.value)||0; });
+    document.querySelectorAll('#claimExpensesBody .claim-exp-amt').forEach(function(el){ t += parseFloat(el.value)||0; });
     const el = document.getElementById('cCost');
     if (el) el.textContent = money(t);
 }
+function claimType(){
+    return document.querySelector('input[name="type"]:checked')?.value || 'suppliers';
+}
+function projectReady(){
+    return !!(document.getElementById('claimProject')?.value);
+}
 function toggleClaimType(){
-    const type = document.querySelector('input[name="type"]:checked')?.value || 'suppliers';
-    document.getElementById('suppliersPane').classList.toggle('d-none', type !== 'suppliers');
-    document.getElementById('fundingPane').classList.toggle('d-none', type !== 'funding');
+    const type = claimType();
+    const suppliersPane = document.getElementById('suppliersPane');
+    const fundingPane = document.getElementById('fundingPane');
+    suppliersPane.classList.toggle('d-none', type !== 'suppliers');
+    fundingPane.classList.toggle('d-none', type !== 'funding');
     const project = document.getElementById('claimProject');
     const projectWrap = document.getElementById('projectField');
-                if (project) project.required = type === 'suppliers';
+    if (project) project.required = type === 'suppliers';
     if (projectWrap) projectWrap.classList.toggle('d-none', type !== 'suppliers');
-    document.getElementById('settleNowLabel').textContent = 'تسجيل الاستلام الآن وإيداع المبلغ الفعلي في الخزينة';
+    document.getElementById('settleNowLabel').textContent = type === 'funding'
+        ? 'تسجيل الاستلام الآن وإيداع مبلغ التمويل في الخزينة'
+        : 'تسجيل الاستلام الآن وإيداع المبلغ الفعلي في الخزينة';
     document.querySelectorAll('.claim-type-card').forEach(function (card) {
-        card.classList.toggle('active', card.querySelector('input').checked);
+        const input = card.querySelector('input');
+        card.classList.toggle('active', !!(input && input.checked));
     });
+    suppliersPane.querySelectorAll('input, select, textarea').forEach(function (el) {
+        el.disabled = type !== 'suppliers';
+    });
+    fundingPane.querySelectorAll('input, select, textarea').forEach(function (el) {
+        el.disabled = type !== 'funding';
+    });
+    if (typeof window.syncClaimProjectLock === 'function') window.syncClaimProjectLock();
 }
 (function(){
     let idx = 0;
     const body = document.getElementById('claimSuppliersBody');
     const tpl = document.getElementById('claimSupplierTpl').innerHTML;
     const existing = @json(array_values(old('supplier_lines', []) ?: []));
-    const draftKey = 'claim.create';
+    const draftKey = @json('claim.create.'.auth()->id());
     function bindRow(row){
         const sel = row.querySelector('.claim-supplier');
         function fillBank(){
@@ -310,8 +329,39 @@ function toggleClaimType(){
             jQuery(row.querySelector('.claim-supplier')).val(String(preset.supplier_id)).trigger('change');
         }
         sumSuppliers();
+        window.syncClaimProjectLock();
+        return row;
     }
-    document.getElementById('addClaimSupplier').addEventListener('click', function(){ addRow(); });
+    function warnProject(){
+        if (window.toastr) toastr.warning('اختر المشروع أولاً');
+    }
+    window.syncClaimProjectLock = function () {
+        const type = claimType();
+        const ready = type !== 'suppliers' || projectReady();
+        const pane = document.getElementById('suppliersPane');
+        pane.classList.toggle('is-locked', type === 'suppliers' && !ready);
+        document.getElementById('claimProjectFirst').classList.toggle('d-none', type !== 'suppliers' || ready);
+        document.getElementById('claimSuppliersHint').classList.toggle('d-none', type === 'suppliers' && !ready);
+        ['addClaimSupplier', 'openClaimSupplierModal'].forEach(function (id) {
+            const btn = document.getElementById(id);
+            if (btn) btn.disabled = type === 'suppliers' && !ready;
+        });
+        document.querySelectorAll('#claimSuppliersBody .claim-supplier, #claimSuppliersBody .claim-amt, #claimSuppliersBody [name*="[description]"]').forEach(function (el) {
+            el.disabled = type !== 'suppliers' || !ready;
+            if (window.jQuery && el.classList.contains('claim-supplier')) {
+                jQuery(el).prop('disabled', el.disabled);
+            }
+        });
+    };
+    document.getElementById('addClaimSupplier').addEventListener('click', function(){
+        if (claimType() === 'suppliers' && !projectReady()) { warnProject(); return; }
+        addRow();
+    });
+    document.getElementById('openClaimSupplierModal').addEventListener('click', function () {
+        if (!projectReady()) { warnProject(); return; }
+        const el = document.getElementById('claimSupplierModal');
+        ((bootstrap.Modal.getInstance && bootstrap.Modal.getInstance(el)) || new bootstrap.Modal(el)).show();
+    });
     window.addClaimSupplierRow = addRow;
 
     let eidx = 0;
@@ -368,7 +418,7 @@ function toggleClaimType(){
         });
         return {
             stamp: 0,
-            type: document.querySelector('input[name="type"]:checked')?.value || 'suppliers',
+            type: claimType(),
             claim_date: document.querySelector('[name="claim_date"]')?.value || '',
             project_id: document.getElementById('claimProject')?.value || '',
             notes: document.querySelector('#claimForm [name="notes"]')?.value || '',
@@ -387,12 +437,12 @@ function toggleClaimType(){
         if (draft) {
             if (draft.type) {
                 const typeEl = document.querySelector('input[name="type"][value="' + draft.type + '"]');
-                if (typeEl) { typeEl.checked = true; toggleClaimType(); }
+                if (typeEl) typeEl.checked = true;
             }
             if (draft.claim_date) document.querySelector('[name="claim_date"]').value = draft.claim_date;
             if (draft.project_id) {
                 const p = document.getElementById('claimProject');
-                if (p) { p.value = draft.project_id; if (window.jQuery) jQuery(p).val(draft.project_id).trigger('change'); }
+                if (p) p.value = draft.project_id;
             }
             if (draft.notes) {
                 const n = document.querySelector('#claimForm [name="notes"]');
@@ -416,10 +466,28 @@ function toggleClaimType(){
             if (draft.expenses && draft.expenses.length) expensesToLoad = draft.expenses;
         }
     }
+    if (window.jQuery) {
+        const p = document.getElementById('claimProject');
+        if (p && p.value) jQuery(p).val(p.value).trigger('change');
+    }
+    toggleClaimType();
     if (suppliersToLoad.length) suppliersToLoad.forEach(addRow);
     else addRow();
     if (expensesToLoad.length) expensesToLoad.forEach(addExpense);
+    window.syncClaimProjectLock();
     if (window.emdadDraft) window.emdadDraft.bind(document.getElementById('claimForm'), draftKey, collectClaimDraft);
+
+    document.getElementById('claimProject').addEventListener('change', window.syncClaimProjectLock);
+    if (window.jQuery) jQuery('#claimProject').on('change', window.syncClaimProjectLock);
+
+    if (window.jQuery) {
+        jQuery(document).on('select2:opening', '.claim-supplier', function (e) {
+            if (claimType() === 'suppliers' && !projectReady()) {
+                e.preventDefault();
+                warnProject();
+            }
+        });
+    }
 
     document.getElementById('csSave').addEventListener('click', function () {
         $.post('{{ route('quick.suppliers') }}', {
@@ -446,7 +514,6 @@ function toggleClaimType(){
             bootstrap.Modal.getInstance(document.getElementById('claimSupplierModal')).hide();
             $('#csName,#csBeneficiary,#csPhone,#csAccount,#csReferred').val('');
             $('#csCategory,#csBank').val('').trigger('change');
-            document.getElementById('claimForm')?.dispatchEvent(new Event('change'));
             toastr.success(res.message);
         }).fail(function (xhr) {
             var msg = (xhr.responseJSON && (xhr.responseJSON.message || Object.values(xhr.responseJSON.errors || {})[0])) || 'تعذر الحفظ';
@@ -458,7 +525,8 @@ function toggleClaimType(){
 document.getElementById('settleNow').addEventListener('change', function () {
     document.getElementById('receivedNowBox').classList.toggle('d-none', !this.checked);
 });
-document.querySelectorAll('input[name="type"]').forEach(el => el.addEventListener('change', toggleClaimType));
-toggleClaimType();
+document.querySelectorAll('input[name="type"]').forEach(function (el) {
+    el.addEventListener('change', toggleClaimType);
+});
 </script>
 @endpush
