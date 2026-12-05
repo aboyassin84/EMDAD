@@ -69,6 +69,9 @@
                     <th>التاريخ</th>
                     <th>البيان</th>
                     <th>المبلغ</th>
+                    <th>اسم المستفيد</th>
+                    <th>المصرف</th>
+                    <th>رقم الحساب</th>
                     <th>الحالة</th>
                     <th>ملاحظات</th>
                 </tr>
@@ -81,18 +84,21 @@
                         <td>{{ $expense->expense_date->format('Y-m-d') }}</td>
                         <td>{{ $expense->title }}</td>
                         <td>@money($expense->amount)</td>
+                        <td>{{ $expense->beneficiary_name ?: '—' }}</td>
+                        <td>{{ $expense->bank_name ?: '—' }}</td>
+                        <td>{{ $expense->account_number ?: '—' }}</td>
                         <td>{{ $expense->isPaid() ? 'مصروف من الخزينة' : 'غير مصروف' }}</td>
                         <td>{{ $expense->notes ?: '—' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="7">لا توجد مصروفات خلال الفترة المحددة</td></tr>
+                    <tr><td colspan="10">لا توجد مصروفات خلال الفترة المحددة</td></tr>
                 @endforelse
             </tbody>
             <tfoot>
                 <tr>
                     <td colspan="4">الإجمالي</td>
                     <td>@money($periodTotal)</td>
-                    <td colspan="2">منها مصروف @money($periodPaid)</td>
+                    <td colspan="5">منها مصروف @money($periodPaid)</td>
                 </tr>
             </tfoot>
         </table>

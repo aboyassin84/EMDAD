@@ -185,6 +185,9 @@ class ClaimController extends Controller
                 'expense_lines.*.id' => ['nullable', 'exists:general_expenses,id'],
                 'expense_lines.*.title' => ['nullable', 'string', 'max:255'],
                 'expense_lines.*.amount' => ['nullable', 'numeric', 'min:0.001'],
+                'expense_lines.*.beneficiary_name' => ['nullable', 'string', 'max:255'],
+                'expense_lines.*.bank_name' => ['nullable', 'string', 'max:255'],
+                'expense_lines.*.account_number' => ['nullable', 'string', 'max:255'],
                 'settle_now' => ['nullable', 'boolean'],
                 ...SecureUpload::rules(),
             ], [
@@ -305,8 +308,15 @@ class ClaimController extends Controller
         $categories = $claim->canAddSuppliers()
             ? Category::orderBy('name')->get()
             : collect();
+        $availableExpenses = $claim->canEditExpenses()
+            ? GeneralExpense::query()
+                ->where('payment_status', 'unpaid')
+                ->whereDoesntHave('claimExpenses')
+                ->latest('expense_date')
+                ->get()
+            : collect();
 
-        return view('claims.show', compact('claim', 'suppliers', 'categories'));
+        return view('claims.show', compact('claim', 'suppliers', 'categories', 'availableExpenses'));
     }
 
     public function documents(FinancialClaim $claim): View
@@ -402,11 +412,16 @@ class ClaimController extends Controller
 
     public function destroy(FinancialClaim $claim): RedirectResponse
     {
-        if ($claim->isSettled() || $claim->purchaseInvoice()->exists()) {
-            return back()->with('error', 'لا يمكن حذف مطالبة مسددة أو مرتبطة بفاتورة.');
+        if (! $claim->canDelete()) {
+            return back()->with('error', 'لا يمكن حذف مطالبة بعد تأكيد الاستلام أو وجود فاتورة.');
         }
 
-        $claim->delete();
+        DB::transaction(function () use ($claim) {
+            $claim->expenses()->delete();
+            $claim->suppliers()->delete();
+            $claim->invoices()->delete();
+            $claim->delete();
+        });
 
         return redirect()->route('claims.index')->with('success', 'تم حذف المطالبة.');
     }
@@ -492,6 +507,75 @@ class ClaimController extends Controller
         return back()->with('success', 'تم حذف المورد من المطالبة.');
     }
 
+    public function updateExpenses(Request $request, FinancialClaim $claim): RedirectResponse
+    {
+        if (! $claim->canEditExpenses()) {
+            return back()->with('error', 'لا يمكن تعديل مصروفات مطالبة بعد تأكيد الاستلام أو وجود فاتورة.');
+        }
+
+        $rules = [
+            'expense_lines' => [$claim->isExpenses() ? 'required' : 'nullable', 'array'],
+            'expense_lines.*.id' => ['nullable', 'exists:financial_claim_expenses,id'],
+            'expense_lines.*.expense_id' => ['nullable', 'exists:general_expenses,id'],
+            'expense_lines.*.title' => ['nullable', 'string', 'max:255'],
+            'expense_lines.*.amount' => ['required_with:expense_lines', 'numeric', 'min:0.001'],
+            'expense_lines.*.beneficiary_name' => ['nullable', 'string', 'max:255'],
+            'expense_lines.*.bank_name' => ['nullable', 'string', 'max:255'],
+            'expense_lines.*.account_number' => ['nullable', 'string', 'max:255'],
+            'profit_percent' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+        ];
+
+        if ($claim->isExpenses()) {
+            $rules['expense_lines'] = ['required', 'array', 'min:1'];
+        }
+
+        $data = $request->validate($rules, [
+            'expense_lines.required' => 'أضف مصروفاً واحداً على الأقل.',
+            'expense_lines.min' => 'أضف مصروفاً واحداً على الأقل.',
+            'expense_lines.*.amount.required_with' => 'أدخل مبلغ المصروف.',
+        ]);
+
+        $lines = $data['expense_lines'] ?? [];
+        if ($claim->isExpenses() && $lines === []) {
+            return back()->with('error', 'مطالبة المصروفات يجب أن تحتوي على مصروف واحد على الأقل.')->withInput();
+        }
+
+        $percent = $claim->isExpenses()
+            ? (float) ($data['profit_percent'] ?? $claim->expenses->first()?->profit_percent ?? 0)
+            : 0;
+
+        DB::transaction(function () use ($claim, $lines, $percent) {
+            $keep = [];
+            foreach ($lines as $line) {
+                $row = $this->upsertClaimExpense($claim, $line, $percent);
+                if ($row) {
+                    $keep[] = $row->id;
+                }
+            }
+            $claim->expenses()->whereNotIn('id', $keep)->delete();
+            $claim->refreshTotals();
+        });
+
+        return back()->with('success', 'تم تحديث مصروفات المطالبة.');
+    }
+
+    public function destroyExpense(FinancialClaim $claim, $expenseLine): RedirectResponse
+    {
+        if (! $claim->canEditExpenses()) {
+            return back()->with('error', 'لا يمكن حذف مصروف من مطالبة بعد تأكيد الاستلام أو وجود فاتورة.');
+        }
+
+        $row = $claim->expenses()->whereKey($expenseLine)->firstOrFail();
+        if ($claim->isExpenses() && $claim->expenses()->count() <= 1) {
+            return back()->with('error', 'لا يمكن حذف آخر مصروف من مطالبة المصروفات. احذف المطالبة بالكامل إن لزم.');
+        }
+
+        $row->delete();
+        $claim->refreshTotals();
+
+        return back()->with('success', 'تم حذف المصروف من المطالبة.');
+    }
+
     private function syncSupplierLines(FinancialClaim $claim, array $lines): void
     {
         $remaining = [];
@@ -507,39 +591,91 @@ class ClaimController extends Controller
     private function syncExpenseLines(FinancialClaim $claim, array $lines): void
     {
         foreach ($lines as $line) {
-            $expense = null;
-            if (! empty($line['id'])) {
-                $expense = GeneralExpense::query()
-                    ->whereKey($line['id'])
-                    ->where('payment_status', 'unpaid')
-                    ->whereDoesntHave('claimExpenses')
-                    ->first();
-            } elseif (! empty($line['title']) && isset($line['amount']) && (float) $line['amount'] > 0) {
-                $expense = GeneralExpense::create([
-                    'number' => GeneralExpense::nextNumber(),
-                    'expense_date' => $claim->claim_date->toDateString(),
-                    'title' => $line['title'],
-                    'amount' => $line['amount'],
-                    'payment_status' => 'unpaid',
-                    'created_by' => auth()->id(),
-                ]);
-            }
-
-            if (! $expense) {
-                continue;
-            }
-
-            $cost = (float) $expense->amount;
-            $claim->expenses()->create([
-                'general_expense_id' => $expense->id,
-                'frozen_amount' => $cost,
-                'profit_percent' => 0,
-                'frozen_profit' => 0,
-                'frozen_after' => $cost,
-            ]);
+            $this->upsertClaimExpense($claim, [
+                'expense_id' => $line['id'] ?? null,
+                'title' => $line['title'] ?? null,
+                'amount' => $line['amount'] ?? null,
+                'beneficiary_name' => $line['beneficiary_name'] ?? null,
+                'bank_name' => $line['bank_name'] ?? null,
+                'account_number' => $line['account_number'] ?? null,
+            ], 0);
         }
 
         $claim->refreshTotals();
+    }
+
+    private function upsertClaimExpense(FinancialClaim $claim, array $line, float $percent)
+    {
+        $row = ! empty($line['id'])
+            ? $claim->expenses()->whereKey($line['id'])->first()
+            : null;
+
+        $expense = $row?->expense;
+        if (! $expense && ! empty($line['expense_id'])) {
+            $expense = GeneralExpense::query()
+                ->whereKey($line['expense_id'])
+                ->where('payment_status', 'unpaid')
+                ->whereDoesntHave('claimExpenses')
+                ->first();
+        }
+
+        if (! $expense && ! empty($line['title']) && isset($line['amount']) && (float) $line['amount'] > 0) {
+            $expense = GeneralExpense::create([
+                'number' => GeneralExpense::nextNumber(),
+                'expense_date' => $claim->claim_date->toDateString(),
+                'title' => $line['title'],
+                'amount' => $line['amount'],
+                'payment_status' => 'unpaid',
+                'created_by' => auth()->id(),
+                ...$this->expenseBankPayload($line),
+            ]);
+        }
+
+        if (! $expense) {
+            return null;
+        }
+
+        $updates = $this->expenseBankPayload($line);
+        if (! empty($line['title'])) {
+            $updates['title'] = $line['title'];
+        }
+        if (isset($line['amount']) && (float) $line['amount'] > 0) {
+            $updates['amount'] = $line['amount'];
+        }
+        if ($updates !== []) {
+            $expense->update($updates);
+        }
+
+        $cost = (float) $expense->amount;
+        $lineProfit = round($cost * ($percent / 100), 3);
+        $lineAfter = round($cost + $lineProfit, 3);
+        $payload = [
+            'general_expense_id' => $expense->id,
+            'frozen_amount' => $cost,
+            'profit_percent' => $percent,
+            'frozen_profit' => $lineProfit,
+            'frozen_after' => $lineAfter,
+        ];
+
+        if ($row) {
+            $row->update($payload);
+
+            return $row;
+        }
+
+        return $claim->expenses()->create($payload);
+    }
+
+    private function expenseBankPayload(array $line): array
+    {
+        $payload = [];
+        foreach (['beneficiary_name', 'bank_name', 'account_number'] as $field) {
+            if (array_key_exists($field, $line)) {
+                $payload[$field] = $line[$field] !== '' ? $line[$field] : null;
+            }
+        }
+
+        return $payload;
     }
 
     private function supplierLinePayload(Supplier $supplier, array $line, $existing = null, ?float $remainingCredit = null): array

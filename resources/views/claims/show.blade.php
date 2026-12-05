@@ -13,6 +13,12 @@
                 @unless ($claim->isSettled())
                     <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#settleModal">تأكيد الاستلام</button>
                 @endunless
+                @if ($claim->canDelete())
+                    <form method="POST" action="{{ route('claims.destroy', $claim) }}" class="d-inline" data-confirm-title="تأكيد حذف المطالبة بالكامل">
+                        @csrf @method('DELETE')
+                        <button class="btn btn-danger btn-sm">حذف المطالبة</button>
+                    </form>
+                @endif
             @endcan
             @can('purchase_invoices.create')
                 @if ($claim->isSuppliers() && $claim->isSettled() && ! $claim->purchaseInvoice)
@@ -191,25 +197,7 @@
                 </div>
             @endif
         </div>
-        @if ($claim->expenses->isNotEmpty())
-            <div class="emdad-panel mb-3">
-                <div class="emdad-panel-head">مصروفات ضمن المطالبة</div>
-                <div class="table-responsive">
-                    <table class="table table-bordered text-center">
-                        <thead class="table-dark"><tr><th>#</th><th>البيان</th><th>المبلغ</th></tr></thead>
-                        <tbody>
-                            @foreach ($claim->expenses as $row)
-                                <tr>
-                                    <td>{{ $loop->iteration }}</td>
-                                    <td>{{ $row->expense->title ?? '—' }}</td>
-                                    <td>@money($row->frozen_amount)</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        @endif
+        @include('claims.partials.expenses-panel')
         @if ($claim->purchaseInvoice)
             @php $linked = $claim->purchaseInvoice; @endphp
             <div class="emdad-panel mb-3">
@@ -232,27 +220,7 @@
         @if ($claim->relatedClaim)
             <div class="claim-note"><span class="ico"><i class="fas fa-link"></i></span><div>مرتبطة بالمطالبة <a href="{{ route('claims.show', $claim->relatedClaim) }}">{{ $claim->relatedClaim->number }}</a></div></div>
         @endif
-        <div class="emdad-panel mb-3">
-            <div class="emdad-panel-head">مصروفات المطالبة</div>
-            <div class="table-responsive">
-                <table class="table table-bordered text-center">
-                    <thead class="table-dark"><tr><th>#</th><th>الرقم</th><th>البيان</th><th>المبلغ</th><th>ربح %</th><th>الربح</th><th>بعد الربح</th></tr></thead>
-                    <tbody>
-                        @foreach ($claim->expenses as $row)
-                            <tr>
-                                <td>{{ $loop->iteration }}</td>
-                                <td>{{ $row->expense->number ?? '—' }}</td>
-                                <td>{{ $row->expense->title ?? '—' }}</td>
-                                <td>@money($row->frozen_amount)</td>
-                                <td>@money($row->profit_percent) %</td>
-                                <td>@money($row->frozen_profit)</td>
-                                <td>@money($row->frozen_after)</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        @include('claims.partials.expenses-panel')
     @elseif ($claim->isInvoices())
         <div class="emdad-panel mb-3">
             <div class="emdad-panel-head">فواتير المطالبة</div>
@@ -361,6 +329,81 @@
         </div>
     </div>
 </div>
+@endif
+
+@if (auth()->user()?->can('تعديل') && $claim->canEditExpenses())
+@push('scripts')
+<script>
+function moneyExp(n){ return (Math.round(n*1000)/1000).toFixed(3); }
+function sumClaimExpenses(){
+    let t = 0;
+    document.querySelectorAll('#claimExpensesBody .claim-exp-amt').forEach(function (el) { t += parseFloat(el.value) || 0; });
+    const el = document.getElementById('eCost');
+    if (el) el.textContent = moneyExp(t);
+}
+(function () {
+    const body = document.getElementById('claimExpensesBody');
+    const tplEl = document.getElementById('claimExpenseTpl');
+    if (!body || !tplEl) return;
+    const tpl = tplEl.innerHTML;
+    let idx = {{ $claim->expenses->count() }};
+
+    function numberRows() {
+        body.querySelectorAll('.ce-num').forEach(function (cell, i) { cell.textContent = i + 1; });
+    }
+
+    function bindRow(row) {
+        row.querySelector('.claim-exp-amt')?.addEventListener('input', sumClaimExpenses);
+        row.querySelector('.ce-remove')?.addEventListener('click', function () { row.remove(); numberRows(); sumClaimExpenses(); });
+        if (window.enhanceSelects) window.enhanceSelects(row);
+    }
+
+    function addExpense(preset) {
+        body.insertAdjacentHTML('beforeend', tpl.replaceAll('__i__', idx++));
+        const row = body.lastElementChild;
+        if (preset) {
+            const idEl = row.querySelector('.claim-exp-id');
+            if (idEl && preset.id) idEl.value = preset.id;
+            const title = row.querySelector('[name*="[title]"]');
+            const amt = row.querySelector('.claim-exp-amt');
+            const ben = row.querySelector('[name*="[beneficiary_name]"]');
+            const acc = row.querySelector('[name*="[account_number]"]');
+            const bank = row.querySelector('[name*="[bank_name]"]');
+            if (title) title.value = preset.title || '';
+            if (amt) amt.value = preset.amount || '';
+            if (ben) ben.value = preset.beneficiary || preset.beneficiary_name || '';
+            if (acc) acc.value = preset.account || preset.account_number || '';
+            const bankVal = preset.bank || preset.bank_name || '';
+            if (bank && bankVal) {
+                bank.value = bankVal;
+                if (window.jQuery) jQuery(bank).val(bankVal).trigger('change');
+            }
+            if (preset.id && title) title.readOnly = true;
+            if (preset.id && amt) amt.readOnly = true;
+        }
+        bindRow(row);
+        numberRows();
+        sumClaimExpenses();
+    }
+
+    document.getElementById('addClaimExpense')?.addEventListener('click', function () { addExpense(); });
+    document.querySelectorAll('#claimExpensesBody .claim-exp-amt').forEach(function (el) { el.addEventListener('input', sumClaimExpenses); });
+    document.querySelectorAll('.add-saved-expense').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            addExpense({
+                id: btn.dataset.id,
+                title: btn.dataset.title,
+                amount: btn.dataset.amount,
+                beneficiary: btn.dataset.beneficiary,
+                bank: btn.dataset.bank,
+                account: btn.dataset.account
+            });
+            btn.disabled = true;
+        });
+    });
+})();
+</script>
+@endpush
 @endif
 
 @if ($claim->canAddSuppliers())

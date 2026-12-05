@@ -95,7 +95,7 @@
                 — قيمة المطالبة <strong>@money($claim->total_cost)</strong>
                 — صافي التحويل للموردين <strong>@money($claim->supplierTotal())</strong>
                 @if ($claim->expenseTotal() > 0)
-                    — مصروفات ضمن المطالبة <strong>@money($claim->expenseTotal())</strong>
+                    — مصروفات المطالبة <strong>@money($claim->expenseTotal())</strong>
                 @endif
                 <div class="small mt-1">أدخل الأصناف بسعر الشراء الكامل. رصيد المرتجع يُخصم تلقائياً من إجمالي الفاتورة.</div>
             </div>

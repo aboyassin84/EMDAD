@@ -118,6 +118,9 @@
                             <tr>
                                 <th>البيان</th>
                                 <th style="min-width:140px">المبلغ</th>
+                                <th>اسم المستفيد</th>
+                                <th>المصرف</th>
+                                <th>رقم الحساب</th>
                                 <th></th>
                             </tr>
                         </thead>
@@ -130,7 +133,8 @@
                         <div class="d-flex flex-wrap gap-2">
                             @foreach ($expenses->where('payment_status', 'unpaid') as $expense)
                                 <button type="button" class="btn btn-sm btn-outline-secondary add-saved-expense"
-                                        data-id="{{ $expense->id }}" data-title="{{ $expense->title }}" data-amount="{{ $expense->amount }}">
+                                        data-id="{{ $expense->id }}" data-title="{{ $expense->title }}" data-amount="{{ $expense->amount }}"
+                                        data-beneficiary="{{ $expense->beneficiary_name }}" data-bank="{{ $expense->bank_name }}" data-account="{{ $expense->account_number }}">
                                     {{ $expense->number }} — {{ $expense->title }} (@money($expense->amount))
                                 </button>
                             @endforeach
@@ -147,6 +151,15 @@
                     <input type="text" name="expense_lines[__i__][title]" class="form-control" placeholder="بيان المصروف" required>
                 </td>
                 <td><input type="number" step="0.001" min="0.001" name="expense_lines[__i__][amount]" class="form-control claim-exp-amt" required></td>
+                <td><input type="text" name="expense_lines[__i__][beneficiary_name]" class="form-control" placeholder="اختياري"></td>
+                <td>
+                    @include('partials.bank-select', [
+                        'name' => 'expense_lines[__i__][bank_name]',
+                        'value' => '',
+                        'class' => 'form-select',
+                    ])
+                </td>
+                <td><input type="text" name="expense_lines[__i__][account_number]" class="form-control" dir="ltr" placeholder="اختياري"></td>
                 <td><button type="button" class="btn btn-sm btn-outline-danger ce-remove">حذف</button></td>
             </tr>
         </template>
@@ -244,7 +257,13 @@
                 <label class="form-label">بيان المصروف</label>
                 <input class="form-control mb-2" id="ceTitle" placeholder="مثال: نقل / أجور">
                 <label class="form-label">المبلغ</label>
-                <input type="number" step="0.001" min="0.001" class="form-control" id="ceAmount">
+                <input type="number" step="0.001" min="0.001" class="form-control mb-2" id="ceAmount">
+                <label class="form-label">اسم المستفيد <span class="text-muted">(اختياري)</span></label>
+                <input class="form-control mb-2" id="ceBeneficiary" placeholder="كما يظهر في الحساب">
+                <label class="form-label">المصرف <span class="text-muted">(اختياري)</span></label>
+                @include('partials.bank-select', ['name' => '', 'id' => 'ceBank', 'value' => '', 'class' => 'form-select mb-2'])
+                <label class="form-label">رقم الحساب <span class="text-muted">(اختياري)</span></label>
+                <input class="form-control" id="ceAccount" dir="ltr" placeholder="رقم الحساب أو المحفظة">
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary" id="ceSave">إضافة للمطالبة</button>
@@ -375,11 +394,22 @@ function toggleClaimType(){
             row.querySelector('[name*="[id]"]').value = preset.id || '';
             row.querySelector('[name*="[title]"]').value = preset.title || '';
             row.querySelector('.claim-exp-amt').value = preset.amount || '';
+            const ben = row.querySelector('[name*="[beneficiary_name]"]');
+            const acc = row.querySelector('[name*="[account_number]"]');
+            const bank = row.querySelector('[name*="[bank_name]"]');
+            if (ben) ben.value = preset.beneficiary || preset.beneficiary_name || '';
+            if (acc) acc.value = preset.account || preset.account_number || '';
+            const bankVal = preset.bank || preset.bank_name || '';
+            if (bank && bankVal) {
+                bank.value = bankVal;
+                if (window.jQuery) jQuery(bank).val(bankVal).trigger('change');
+            }
             if (preset.id) {
                 row.querySelector('[name*="[title]"]').readOnly = true;
                 row.querySelector('.claim-exp-amt').readOnly = true;
             }
         }
+        if (window.enhanceSelects) window.enhanceSelects(row);
         row.querySelector('.claim-exp-amt').addEventListener('input', sumSuppliers);
         row.querySelector('.ce-remove').addEventListener('click', function(){ row.remove(); sumSuppliers(); });
         sumSuppliers();
@@ -388,14 +418,31 @@ function toggleClaimType(){
         const title = document.getElementById('ceTitle').value.trim();
         const amount = document.getElementById('ceAmount').value;
         if (!title || !amount) { toastr.error('أدخل بيان المصروف والمبلغ.'); return; }
-        addExpense({ title: title, amount: amount });
+        addExpense({
+            title: title,
+            amount: amount,
+            beneficiary: document.getElementById('ceBeneficiary')?.value || '',
+            bank: document.getElementById('ceBank')?.value || '',
+            account: document.getElementById('ceAccount')?.value || ''
+        });
         bootstrap.Modal.getInstance(document.getElementById('claimExpenseModal')).hide();
         document.getElementById('ceTitle').value = '';
         document.getElementById('ceAmount').value = '';
+        if (document.getElementById('ceBeneficiary')) document.getElementById('ceBeneficiary').value = '';
+        if (document.getElementById('ceAccount')) document.getElementById('ceAccount').value = '';
+        if (window.jQuery) jQuery('#ceBank').val('').trigger('change');
+        else if (document.getElementById('ceBank')) document.getElementById('ceBank').value = '';
     });
     document.querySelectorAll('.add-saved-expense').forEach(function (btn) {
         btn.addEventListener('click', function () {
-            addExpense({ id: btn.dataset.id, title: btn.dataset.title, amount: btn.dataset.amount });
+            addExpense({
+                id: btn.dataset.id,
+                title: btn.dataset.title,
+                amount: btn.dataset.amount,
+                beneficiary: btn.dataset.beneficiary,
+                bank: btn.dataset.bank,
+                account: btn.dataset.account
+            });
             btn.disabled = true;
         });
     });
@@ -413,7 +460,10 @@ function toggleClaimType(){
             expenses.push({
                 id: row.querySelector('[name*="[id]"]')?.value || '',
                 title: row.querySelector('[name*="[title]"]')?.value || '',
-                amount: row.querySelector('.claim-exp-amt')?.value || ''
+                amount: row.querySelector('.claim-exp-amt')?.value || '',
+                beneficiary: row.querySelector('[name*="[beneficiary_name]"]')?.value || '',
+                bank: row.querySelector('[name*="[bank_name]"]')?.value || '',
+                account: row.querySelector('[name*="[account_number]"]')?.value || ''
             });
         });
         return {

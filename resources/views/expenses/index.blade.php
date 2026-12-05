@@ -55,15 +55,36 @@
                             </div>
                         </div>
 
+                        <template id="expenseLineTpl">
+                            <tr class="expense-line">
+                                <td><input type="text" name="expenses[__i__][title]" class="form-control" required placeholder="مثال: إيجار — وقود"></td>
+                                <td><input type="number" step="0.001" min="0.001" name="expenses[__i__][amount]" class="form-control" required></td>
+                                <td><input type="text" name="expenses[__i__][beneficiary_name]" class="form-control" placeholder="اختياري"></td>
+                                <td>
+                                    @include('partials.bank-select', [
+                                        'name' => 'expenses[__i__][bank_name]',
+                                        'value' => '',
+                                        'class' => 'form-select',
+                                    ])
+                                </td>
+                                <td><input type="text" name="expenses[__i__][account_number]" class="form-control" dir="ltr" placeholder="اختياري"></td>
+                                <td><input type="text" name="expenses[__i__][notes]" class="form-control"></td>
+                                <td><input type="file" name="expenses[__i__][attachments][]" class="form-control" multiple accept="image/*,.pdf"></td>
+                                <td><button type="button" class="btn btn-sm btn-outline-danger remove-expense-line"><i class="fas fa-times"></i></button></td>
+                            </tr>
+                        </template>
                         <div class="table-responsive">
                             <table class="table table-bordered align-middle text-center expense-lines-table">
                                 <thead class="table-dark">
                                     <tr>
-                                        <th style="width:28%">البيان</th>
-                                        <th style="width:16%">المبلغ</th>
-                                        <th style="width:24%">ملاحظات</th>
-                                        <th style="width:24%">مرفق</th>
-                                        <th style="width:8%"></th>
+                                        <th>البيان</th>
+                                        <th style="min-width:120px">المبلغ</th>
+                                        <th>اسم المستفيد</th>
+                                        <th>المصرف</th>
+                                        <th>رقم الحساب</th>
+                                        <th>ملاحظات</th>
+                                        <th>مرفق</th>
+                                        <th></th>
                                     </tr>
                                 </thead>
                                 <tbody id="expenseLines"></tbody>
@@ -127,6 +148,9 @@
                                 <th>التاريخ</th>
                                 <th>البيان</th>
                                 <th>المبلغ</th>
+                                <th>اسم المستفيد</th>
+                                <th>المصرف</th>
+                                <th>رقم الحساب</th>
                                 <th>الحالة</th>
                                 <th>إجراءات</th>
                             </tr>
@@ -139,6 +163,9 @@
                                     <td>{{ $expense->expense_date->format('Y-m-d') }}</td>
                                     <td>{{ $expense->title }}</td>
                                     <td>@money($expense->amount)</td>
+                                    <td>{{ $expense->beneficiary_name ?: '—' }}</td>
+                                    <td>{{ $expense->bank_name ?: '—' }}</td>
+                                    <td>{{ $expense->account_number ?: '—' }}</td>
                                     <td>
                                         @if ($expense->isPaid())
                                             <span class="badge bg-success">مصروف من الخزينة</span>
@@ -183,21 +210,16 @@
 
     const body = document.getElementById('expenseLines');
     const addBtn = document.getElementById('addExpenseLineBtn');
-    if (!body || !addBtn) return;
+    const tplEl = document.getElementById('expenseLineTpl');
+    if (!body || !addBtn || !tplEl) return;
 
     let index = 0;
+    const tpl = tplEl.innerHTML;
 
     function addExpenseLine() {
-        const i = index++;
-        const tr = document.createElement('tr');
-        tr.className = 'expense-line';
-        tr.innerHTML =
-            '<td><input type="text" name="expenses[' + i + '][title]" class="form-control" required placeholder="مثال: إيجار — وقود"></td>' +
-            '<td><input type="number" step="0.001" min="0.001" name="expenses[' + i + '][amount]" class="form-control" required></td>' +
-            '<td><input type="text" name="expenses[' + i + '][notes]" class="form-control"></td>' +
-            '<td><input type="file" name="expenses[' + i + '][attachments][]" class="form-control" multiple accept="image/*,.pdf"></td>' +
-            '<td><button type="button" class="btn btn-sm btn-outline-danger remove-expense-line"><i class="fas fa-times"></i></button></td>';
-        body.appendChild(tr);
+        body.insertAdjacentHTML('beforeend', tpl.replaceAll('__i__', index++));
+        const row = body.lastElementChild;
+        if (window.enhanceSelects) window.enhanceSelects(row);
         syncRemoveButtons();
     }
 

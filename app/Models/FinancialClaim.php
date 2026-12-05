@@ -65,14 +65,29 @@ class FinancialClaim extends Model
         return $this->belongsTo(self::class, 'related_claim_id');
     }
 
+    public function canMutate(): bool
+    {
+        return ! $this->isSettled() && ! $this->purchaseInvoice()->exists();
+    }
+
+    public function canDelete(): bool
+    {
+        return $this->canMutate();
+    }
+
     public function canEditSuppliers(): bool
     {
-        return $this->isSuppliers() && ! $this->purchaseInvoice()->exists();
+        return $this->isSuppliers() && $this->canMutate();
     }
 
     public function canAddSuppliers(): bool
     {
-        return $this->canEditSuppliers() && ! $this->isSettled();
+        return $this->canEditSuppliers();
+    }
+
+    public function canEditExpenses(): bool
+    {
+        return ($this->isSuppliers() || $this->isExpenses()) && $this->canMutate();
     }
 
     public function supplierTotal(): float

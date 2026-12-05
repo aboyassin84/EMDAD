@@ -73,6 +73,14 @@
                                 <a class="btn btn-sm btn-info text-white" href="{{ route('claims.show', $claim) }}">عرض</a>
                                 <a class="btn btn-sm btn-outline-dark" href="{{ route('claims.documents', $claim) }}">مستندات</a>
                                 <a class="btn btn-sm btn-warning" href="{{ route('claims.print', $claim) }}" target="_blank">طباعة</a>
+                                @can('تعديل')
+                                    @if ($claim->canDelete())
+                                        <form method="POST" action="{{ route('claims.destroy', $claim) }}" class="d-inline" data-confirm-title="تأكيد حذف المطالبة بالكامل">
+                                            @csrf @method('DELETE')
+                                            <button class="btn btn-sm btn-danger">حذف</button>
+                                        </form>
+                                    @endif
+                                @endcan
                                 @can('purchase_invoices.create')
                                     @if ($claim->isSuppliers() && $claim->isSettled() && ! $claim->purchaseInvoice)
                                         <a class="btn btn-sm btn-primary" href="{{ route('invoices.create', ['claim' => $claim->id]) }}">فاتورة</a>

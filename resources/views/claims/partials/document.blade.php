@@ -76,6 +76,9 @@
                         <tr>
                             <th>#</th>
                             <th>مصروف ضمن المطالبة</th>
+                            <th>اسم المستفيد</th>
+                            <th>المصرف</th>
+                            <th>رقم الحساب</th>
                             <th>المبلغ</th>
                         </tr>
                     </thead>
@@ -84,6 +87,9 @@
                             <tr>
                                 <td>{{ $loop->iteration }}</td>
                                 <td>{{ $row->expense->title ?? '—' }}</td>
+                                <td>{{ $row->expense->beneficiary_name ?: '—' }}</td>
+                                <td>{{ $row->expense->bank_name ?: '—' }}</td>
+                                <td>{{ $row->expense->account_number ?: '—' }}</td>
                                 <td>@money($row->frozen_amount)</td>
                             </tr>
                         @endforeach
@@ -101,6 +107,9 @@
                 <th>رقم المصروف</th>
                 <th>التاريخ</th>
                 <th>البيان</th>
+                <th>اسم المستفيد</th>
+                <th>المصرف</th>
+                <th>رقم الحساب</th>
                 <th>المبلغ</th>
                 <th>ربح %</th>
                 <th>الربح</th>
@@ -114,6 +123,9 @@
                     <td>{{ $row->expense->number ?? '—' }}</td>
                     <td>{{ optional($row->expense?->expense_date)->format('Y-m-d') }}</td>
                     <td>{{ $row->expense->title ?? '—' }}</td>
+                    <td>{{ $row->expense->beneficiary_name ?: '—' }}</td>
+                    <td>{{ $row->expense->bank_name ?: '—' }}</td>
+                    <td>{{ $row->expense->account_number ?: '—' }}</td>
                     <td>@money($row->frozen_amount)</td>
                     <td>{{ \App\Support\Money::format($row->profit_percent) }}%</td>
                     <td>@money($row->frozen_profit)</td>

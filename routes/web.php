@@ -56,6 +56,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/claims/{claim}/settle', [ClaimController::class, 'settle'])->name('claims.settle');
     Route::put('/claims/{claim}/suppliers', [ClaimController::class, 'updateSuppliers'])->name('claims.suppliers.update');
     Route::delete('/claims/{claim}/suppliers/{supplierLine}', [ClaimController::class, 'destroySupplier'])->name('claims.suppliers.destroy');
+    Route::put('/claims/{claim}/expenses', [ClaimController::class, 'updateExpenses'])->name('claims.expenses.update');
+    Route::delete('/claims/{claim}/expenses/{expenseLine}', [ClaimController::class, 'destroyExpense'])->name('claims.expenses.destroy');
     Route::post('/claims/{claim}/attachments', [ClaimController::class, 'storeAttachments'])->name('claims.attachments.store');
     Route::delete('/claims/{claim}/attachments/{attachment}', [ClaimController::class, 'destroyAttachment'])->name('claims.attachments.destroy');
     Route::get('/claims/{claim}/attachments/{attachment}', [ClaimController::class, 'downloadAttachment'])->name('claims.attachments.download');
