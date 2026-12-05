@@ -38,6 +38,7 @@ class Attachment extends Model
             'invoice_copy' => 'فاتورة المورد الأصلية',
             'transfer' => 'صورة التحويل البنكي',
             'signed_handover' => 'محضر الاستلام بعد التوقيع',
+            'signed_return_handover' => 'محضر استلام المرتجع بعد التوقيع',
             'original_claim' => 'المطالبة الأصلية',
             'admin_request' => 'طلب الإدارة الأصلي',
             default => 'مرفق',

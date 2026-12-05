@@ -48,4 +48,7 @@
             <button class="btn btn-dark">رفع الملف</button>
         </form>
     @endcan
+    @if (! empty($printUrl))
+        <a href="{{ $printUrl }}" class="btn btn-outline-dark mt-2" target="_blank">{{ $printLabel ?? 'طباعة' }}</a>
+    @endif
 </div>

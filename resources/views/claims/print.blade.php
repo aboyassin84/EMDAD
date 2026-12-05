@@ -76,6 +76,15 @@
         .signs div { width:38%; text-align:center; }
         .signs .line { border-top:2px solid #1a2140; padding-top:6px; font-weight:800; margin-top:28px; font-size:13px; }
         .note { margin-top:8px; font-size:11px; color:#6b5b32; line-height:1.55; position:relative; z-index:1; }
+        .credit-origin {
+            margin: 6px 0 10px; padding: 8px 10px; position: relative; z-index: 1;
+            background: #fff8e8; border: 1px solid #e0cf9a; border-radius: 10px;
+            font-size: 12px; font-weight: 700; color: #5c4a1f; line-height: 1.7; text-align: right;
+        }
+        .credit-origin table.credit-items { width: 100%; border-collapse: collapse; margin-top: 6px; }
+        .credit-origin table.credit-items th,
+        .credit-origin table.credit-items td { border: 1px solid #e0cf9a; padding: 4px 6px; text-align: center; font-size: 11px; }
+        .credit-origin table.credit-items th { background: #1a2140; color: #f0d39a; }
         .no-print { position:fixed; top:12px; left:12px; z-index:9; }
         .no-print button { background:#1a2140; color:#f0d39a; border:0; padding:10px 18px; border-radius:10px; font-weight:800; cursor:pointer; }
         @page { size: A4 portrait; margin: 0; }

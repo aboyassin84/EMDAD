@@ -61,6 +61,91 @@ window.emdadDraft = {
     }
 };
 
+window.emdadSupplierCredit = {
+    map: {},
+    money: function (n) {
+        return (Math.round((parseFloat(n) || 0) * 1000) / 1000).toFixed(3);
+    },
+    supplierId: function (row) {
+        return row.querySelector('.claim-supplier')?.value || row.querySelector('.claim-supplier-id')?.value || '';
+    },
+    pool: function (row) {
+        const id = this.supplierId(row);
+        if (id && this.map) {
+            const mapped = this.map[id] ?? this.map[String(id)];
+            if (mapped != null && mapped !== '') {
+                return parseFloat(mapped) || 0;
+            }
+        }
+        const sel = row.querySelector('.claim-supplier');
+        if (sel) {
+            const opt = sel.options[sel.selectedIndex];
+            const fromOpt = parseFloat(opt && (opt.getAttribute('data-credit') || opt.dataset.credit)) || 0;
+            if (fromOpt > 0) return fromOpt;
+        }
+        const hid = row.querySelector('.claim-supplier-id');
+        return parseFloat(hid && (hid.getAttribute('data-credit') || hid.dataset.credit)) || 0;
+    },
+    applyAll: function (root) {
+        const body = root || document.getElementById('claimSuppliersBody');
+        if (!body) return 0;
+        const used = {};
+        let netTotal = 0;
+        body.querySelectorAll('.claim-sup-row').forEach(function (row) {
+            const id = window.emdadSupplierCredit.supplierId(row);
+            const gross = parseFloat(row.querySelector('.claim-amt')?.value) || 0;
+            const pool = window.emdadSupplierCredit.pool(row);
+            const already = used[id] || 0;
+            const remaining = id ? Math.max(0, pool - already) : 0;
+            const applied = id ? Math.min(remaining, Math.max(0, gross)) : 0;
+            if (id) used[id] = already + applied;
+            const creditInput = row.querySelector('.claim-credit');
+            if (creditInput) creditInput.value = window.emdadSupplierCredit.money(applied);
+            const net = Math.max(0, gross - applied);
+            netTotal += net;
+            const netEl = row.querySelector('.claim-net');
+            if (netEl) netEl.textContent = window.emdadSupplierCredit.money(net);
+            const note = row.querySelector('.claim-credit-note');
+            if (note) {
+                if (applied > 0.0005) {
+                    note.classList.remove('d-none');
+                    note.textContent = 'أصل المبلغ ' + window.emdadSupplierCredit.money(gross)
+                        + ' − مرتجع ' + window.emdadSupplierCredit.money(applied)
+                        + ' = صافي تحويل ' + window.emdadSupplierCredit.money(net);
+                } else if (pool > 0.0005) {
+                    note.classList.remove('d-none');
+                    note.textContent = 'رصيد مرتجع متاح ' + window.emdadSupplierCredit.money(pool) + ' — أدخل أصل مبلغ الفاتورة ليُخصم تلقائياً';
+                } else {
+                    note.classList.add('d-none');
+                    note.textContent = '';
+                }
+            }
+        });
+        return netTotal;
+    },
+    notify: function (row) {
+        const pool = this.pool(row);
+        const id = this.supplierId(row);
+        const note = row.querySelector('.claim-credit-note');
+        if (!id || pool <= 0.0005) {
+            if (note && !(parseFloat(row.querySelector('.claim-amt')?.value) > 0)) {
+                note.classList.add('d-none');
+                note.textContent = '';
+            }
+            return;
+        }
+        if (note && !(parseFloat(row.querySelector('.claim-amt')?.value) > 0.0005)) {
+            note.classList.remove('d-none');
+            note.textContent = 'رصيد مرتجع متاح ' + this.money(pool) + ' — أدخل أصل مبلغ الفاتورة ليُخصم تلقائياً';
+        }
+        if (row.dataset.creditWarned === String(id)) return;
+        row.dataset.creditWarned = String(id);
+        if (window.toastr) {
+            toastr.info('لدينا مرتجع غير مسوّى عند هذا المورد بمبلغ ' + this.money(pool) + '. أدخل أصل مبلغ الفاتورة ليُخصم المرتجع تلقائياً.');
+        }
+    }
+};
+
 window.appendCategoryOption = function (id, text, preferSelect) {
     document.querySelectorAll('select.js-category-select').forEach(function (select) {
         if ([].some.call(select.options, function (o) { return String(o.value) === String(id); })) {

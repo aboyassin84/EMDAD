@@ -134,6 +134,8 @@
                 $originalClaim = $claimFiles->where('kind', 'original_claim');
                 $signed = $claimFiles->where('kind', 'signed_handover')
                     ->concat($invoice->attachments->where('kind', 'signed_handover'));
+                $signedReturns = $claimFiles->where('kind', 'signed_return_handover')
+                    ->concat($invoice->attachments->where('kind', 'signed_return_handover'));
                 $adminRequests = $invoice->project?->attachments?->where('kind', 'admin_request') ?? collect();
                 $supplierIds = $invoice->items->pluck('supplier_id')->filter()->unique();
                 $projectId = $invoice->project_id;
@@ -151,6 +153,10 @@
 
             @foreach ($signed as $attachment)
                 @include('reports.partials.photo-page', ['title' => 'محضر الاستلام والتسليم بعد التوقيع', 'attachment' => $attachment])
+            @endforeach
+
+            @foreach ($signedReturns as $attachment)
+                @include('reports.partials.photo-page', ['title' => 'محضر استلام المرتجع بعد التوقيع', 'attachment' => $attachment])
             @endforeach
 
             @if (! isset($shownAdmin[$projectId]))

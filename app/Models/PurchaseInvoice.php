@@ -54,18 +54,73 @@ class PurchaseInvoice extends Model
         return $this->belongsTo(FinancialClaim::class, 'financial_claim_id');
     }
 
+    public function originalGoodsCost(): float
+    {
+        $this->loadMissing('items');
+
+        return Money::round($this->items->sum(fn ($line) => (float) $line->line_cost));
+    }
+
     public function mismatchesClaim(): bool
     {
         if (! $this->claim) {
             return false;
         }
 
-        return Money::round((float) $this->total_cost) !== Money::round($this->claim->supplierTotal());
+        $this->claim->loadMissing('suppliers');
+
+        return $this->originalGoodsCost() !== Money::round($this->claim->originalSupplierTotal());
     }
 
     public function items()
     {
         return $this->hasMany(PurchaseInvoiceItem::class);
+    }
+
+    public function returns()
+    {
+        return $this->hasMany(SupplierReturn::class);
+    }
+
+    public function hasReturns(): bool
+    {
+        if ($this->relationLoaded('returns')) {
+            return $this->returns->isNotEmpty();
+        }
+
+        if (array_key_exists('returns_exists', $this->getAttributes())) {
+            return (bool) $this->getAttribute('returns_exists');
+        }
+
+        return $this->returns()->exists();
+    }
+
+    public function returnedLines()
+    {
+        $this->loadMissing('items.item.category', 'items.returns');
+
+        return $this->items->filter(fn ($line) => $line->returnedQuantity() > 0)->values();
+    }
+
+    public function returnAmount(): float
+    {
+        $this->loadMissing('returns');
+
+        return Money::round((float) $this->returns->sum('amount'));
+    }
+
+    public function returnDetails(): \Illuminate\Support\Collection
+    {
+        $this->loadMissing(['returns.item', 'returns.invoiceItem.item', 'returns.supplier']);
+
+        return $this->returns->map(function (SupplierReturn $ret) {
+            return (object) [
+                'item_name' => $ret->item?->name ?: $ret->invoiceItem?->item?->name ?: '—',
+                'quantity' => (float) $ret->quantity,
+                'amount' => (float) $ret->amount,
+                'supplier_name' => $ret->supplier?->name,
+            ];
+        })->values();
     }
 
     public function attachments()
@@ -181,7 +236,7 @@ class PurchaseInvoice extends Model
 
     public function applySupplierCredits(): float
     {
-        $this->loadMissing(['items.returns', 'claim.suppliers']);
+        $this->loadMissing(['items.returns', 'returns', 'claim.suppliers']);
         if (! $this->claim) {
             $this->credit_applied = 0;
 
@@ -201,9 +256,13 @@ class PurchaseInvoice extends Model
             if (! $supplier) {
                 continue;
             }
+            $ownReturns = $this->relationLoaded('returns')
+                ? (float) $this->returns->where('supplier_id', $supplierId)->sum('amount')
+                : (float) $this->returns()->where('supplier_id', $supplierId)->sum('amount');
             $claimLine = $this->claim?->suppliers->firstWhere('supplier_id', $supplierId);
             $already = (float) ($claimLine?->credit_applied ?? 0);
-            $apply = min($supplier->creditBalance() + $already, $goods);
+            $pool = max(0, $supplier->creditBalance() - $ownReturns) + max(0, $already - $ownReturns);
+            $apply = min($pool, $goods);
             $applied += $apply;
             $claimLine?->update(['credit_applied' => $apply]);
         }

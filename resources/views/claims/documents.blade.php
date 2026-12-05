@@ -3,10 +3,14 @@
 
 @section('content')
 @php
+    $hasReturns = (bool) $claim->purchaseInvoice?->hasReturns();
     $slots = collect([
         $claim->attachments->where('kind', 'original_claim')->whereNull('supplier_id')->isNotEmpty(),
         $claim->attachments->where('kind', 'signed_handover')->whereNull('supplier_id')->isNotEmpty(),
     ]);
+    if ($hasReturns) {
+        $slots->push($claim->attachments->where('kind', 'signed_return_handover')->whereNull('supplier_id')->isNotEmpty());
+    }
     foreach ($claim->suppliers as $row) {
         $slots->push($claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'invoice_copy')->isNotEmpty());
         $slots->push($claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'transfer')->isNotEmpty());
@@ -55,6 +59,17 @@
                 'kind' => 'signed_handover',
                 'files' => $claim->attachments->where('kind', 'signed_handover')->whereNull('supplier_id'),
             ])
+            @if ($hasReturns)
+                @include('claims.partials.doc-slot', [
+                    'title' => 'محضر استلام المرتجع بعد التوقيع',
+                    'hint' => 'اطبع المحضر وقّعه ثم ارفع الصورة هنا — مطلوب لأن المطالبة فيها مرتجع',
+                    'icon' => 'fa-rotate-left',
+                    'kind' => 'signed_return_handover',
+                    'files' => $claim->attachments->where('kind', 'signed_return_handover')->whereNull('supplier_id'),
+                    'printUrl' => route('invoices.return-handover', $claim->purchaseInvoice),
+                    'printLabel' => 'طباعة محضر المرتجع',
+                ])
+            @endif
         </div>
     </div>
 

@@ -76,7 +76,7 @@
                             </div>
                             <div class="col-12 d-flex flex-wrap gap-2">
                                 <button class="btn btn-primary btn-lg px-4">تسجيل الإيداع</button>
-                                <a href="{{ route('claims.create') }}" class="btn btn-outline-dark btn-lg">مطالبة تمويل أو سداد فواتير</a>
+                                <a href="{{ route('claims.create', ['fresh' => 1]) }}" class="btn btn-outline-dark btn-lg">مطالبة تمويل أو سداد فواتير</a>
                             </div>
                         </div>
                     </form>

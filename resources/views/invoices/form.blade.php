@@ -21,12 +21,15 @@
     }
     $lastPurchases = $lastPurchases ?? [];
     $headerReady = $editing || old('project_id') || ($claim && $claim->project_id);
-    $claimAmount = $claim ? (float) $claim->supplierTotal() : null;
+    $claimAmount = $claim ? (float) $claim->originalSupplierTotal() : null;
+    $claimNetAmount = $claim ? (float) $claim->supplierTotal() : null;
     $claimSuppliers = $claim
         ? $claim->suppliers->groupBy('supplier_id')->map(fn ($rows) => [
             'id' => (int) $rows->first()->supplier_id,
             'name' => $rows->first()->supplier_name,
             'amount' => (float) $rows->sum('amount'),
+            'credit' => (float) $rows->sum('credit_applied'),
+            'net' => (float) $rows->sum(fn ($row) => $row->netAmount()),
         ])->values()
         : collect();
     $lineSuppliers = $claimSuppliers->isNotEmpty()
@@ -39,6 +42,14 @@
             return [$supplier->id => round($supplier->creditBalance() + $already, 3)];
         })
         : collect();
+    $claimSuppliers = $claimSuppliers->map(function ($row) use ($supplierCredits) {
+        $credit = (float) ($supplierCredits[$row['id']] ?? $row['credit'] ?? 0);
+        $row['credit'] = $credit;
+        $row['net'] = round(max(0, $row['amount'] - $credit), 3);
+
+        return $row;
+    });
+    $showInvoiceCredit = $claimSuppliers->contains(fn ($row) => (float) $row['credit'] > 0.0005);
     $invoiceItemCatalog = $items->map(function ($item) use ($lastPurchases) {
         $last = $lastPurchases[$item->id] ?? null;
 
@@ -84,28 +95,86 @@
             background: #d1e7dd !important;
             color: #0f5132 !important;
         }
+        .invoice-sum-card .small {
+            font-weight: 700;
+            color: #8a6d16;
+        }
+        .invoice-credit-strip {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .invoice-credit-strip > div {
+            background: #fffdf6;
+            border: 1px solid #ead9a6;
+            border-radius: 12px;
+            padding: 10px 8px;
+            text-align: center;
+        }
+        .invoice-credit-strip > div.is-return {
+            background: #fff3cd;
+            border-color: #e0cf9a;
+        }
+        .invoice-credit-strip span {
+            display: block;
+            font-size: 12px;
+            color: #7a6840;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+        .invoice-credit-strip strong {
+            font-size: 1.15rem;
+            color: #1a2140;
+        }
+        .invoice-return-embed table {
+            margin-bottom: 0;
+        }
+        #invoiceFormStatus {
+            font-weight: 700;
+        }
+        @media (max-width: 767px) {
+            .invoice-credit-strip { grid-template-columns: 1fr; }
+        }
     </style>
     @include('partials.alerts')
 
     @if ($claim)
-        <div class="alert alert-dark d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div>
-                الفاتورة مرتبطة بالمطالبة <strong>{{ $claim->number }}</strong>
-                — مشروع <strong>{{ $claim->project->name ?? '—' }}</strong>
-                — قيمة المطالبة <strong>@money($claim->total_cost)</strong>
-                — صافي التحويل للموردين <strong>@money($claim->supplierTotal())</strong>
-                @if ($claim->expenseTotal() > 0)
-                    — مصروفات المطالبة <strong>@money($claim->expenseTotal())</strong>
-                @endif
-                <div class="small mt-1">أدخل الأصناف بسعر الشراء الكامل. رصيد المرتجع يُخصم تلقائياً من إجمالي الفاتورة.</div>
+        <div class="emdad-panel mb-3">
+            <div class="emdad-panel-head d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span>مرتبطة بالمطالبة {{ $claim->number }}</span>
+                <a href="{{ route('claims.show', $claim) }}" class="btn btn-sm btn-outline-light">عرض المطالبة</a>
             </div>
-            <a href="{{ route('claims.show', $claim) }}" class="btn btn-sm btn-outline-light">عرض المطالبة</a>
+            <div class="p-3">
+                <div class="d-flex flex-wrap gap-3 small text-muted mb-1">
+                    <span>المشروع: <strong class="text-dark">{{ $claim->project->name ?? '—' }}</strong></span>
+                    @if ($claim->expenseTotal() > 0)
+                        <span>مصروفات المطالبة: <strong class="text-dark">@money($claim->expenseTotal())</strong></span>
+                    @endif
+                </div>
+                @if ($showInvoiceCredit)
+                    <div class="invoice-credit-strip">
+                        <div>
+                            <span>أصل الموردين</span>
+                            <strong>@money($claim->originalSupplierTotal())</strong>
+                        </div>
+                        <div class="is-return">
+                            <span>مرتجع يُخصم</span>
+                            <strong>@money($claimSuppliers->sum('credit'))</strong>
+                        </div>
+                        <div>
+                            <span>صافي التحويل</span>
+                            <strong>@money($claim->supplierTotal())</strong>
+                        </div>
+                    </div>
+                    @include('claims.partials.return-sources', ['variant' => 'embed'])
+                    <div class="small text-muted mt-2">أدخل أصل الأصناف كاملاً. المرتجع يُخصم مرة واحدة في إجمالي الفاتورة.</div>
+                @else
+                    <div class="small text-muted">صافي التحويل للموردين <strong class="text-dark">@money($claim->supplierTotal())</strong> — أدخل الأصناف بسعر الشراء الكامل.</div>
+                @endif
+                <div id="invoiceFormStatus" class="alert alert-warning mt-3 mb-0 d-none"></div>
+            </div>
         </div>
-        <div id="creditAlert" class="alert alert-warning fw-bold d-none"></div>
-        <div id="claimMismatch" class="alert alert-warning fw-bold d-none">
-            تنبيه: إجمالي الفاتورة بعد الخصم لا يساوي صافي المطالبة.
-        </div>
-        <div id="claimOverrun" class="alert alert-warning fw-bold d-none"></div>
     @endif
 
     <form method="POST" action="{{ $editing ? route('invoices.update', $invoice) : route('invoices.store') }}" enctype="multipart/form-data" id="invoiceForm" data-confirm-title="تأكيد حفظ الفاتورة">
@@ -155,6 +224,10 @@
                             <tr>
                                 <th>المورد</th>
                                 <th>المطلوب في المطالبة</th>
+                                @if ($showInvoiceCredit)
+                                    <th>مرتجع</th>
+                                    <th>الصافي للتحويل</th>
+                                @endif
                                 <th>المُدخل في الفاتورة</th>
                                 <th style="min-width:180px">صورة فاتورة المورد</th>
                                 <th style="min-width:180px">صورة التحويل</th>
@@ -170,6 +243,10 @@
                                 <tr data-supplier-row="{{ $row['id'] }}" class="is-unbalanced">
                                     <td>{{ $row['name'] }}</td>
                                     <td>@money($row['amount'])</td>
+                                    @if ($showInvoiceCredit)
+                                        <td class="text-danger fw-bold">@money($row['credit'])</td>
+                                        <td>@money($row['net'])</td>
+                                    @endif
                                     <td class="fw-bold" data-claim-supplier="{{ $row['id'] }}">0.000</td>
                                     <td class="text-start">
                                         <input type="file" name="supplier_files[{{ $row['id'] }}][invoice][]" class="form-control form-control-sm" multiple accept="image/*,.pdf">
@@ -235,8 +312,8 @@
             @if ($claim)
             <div class="col-md-3">
                 <div class="invoice-sum-card original">
-                    <div class="label">إجمالي الموردين</div>
-                    <div class="value" id="claimCost">{{ \App\Support\Money::format($claim->supplierTotal()) }}</div>
+                    <div class="label">أصل الموردين</div>
+                    <div class="value" id="claimCost">{{ \App\Support\Money::format($claim->originalSupplierTotal()) }}</div>
                 </div>
             </div>
             @endif
@@ -244,6 +321,7 @@
                 <div class="invoice-sum-card original">
                     <div class="label">إجمالي الفاتورة</div>
                     <div class="value" id="sumCost">0.000</div>
+                    <div class="small mt-1 {{ $showInvoiceCredit ? '' : 'd-none' }}" id="sumCreditNote"></div>
                 </div>
             </div>
             <div class="col-md-{{ $claim ? '3' : '4' }}">
@@ -338,6 +416,7 @@
     const draftKey = @json($editing ? 'invoice.'.$invoice->id : 'invoice.new.'.($claim->id ?? 'none'));
     const serverStamp = @json($editing ? $invoice->updated_at->timestamp : 0);
     const claimAmount = @json($claimAmount);
+    const claimNetAmount = @json($claimNetAmount);
     const claimSuppliers = @json($claimSuppliers);
     const supplierCredits = @json($supplierCredits ?? new \stdClass());
     window.invoiceItemCatalog = @json($invoiceItemCatalog);
@@ -380,56 +459,46 @@
         document.getElementById('sumCost').textContent = money(netCost);
         document.getElementById('sumAfter').textContent = money(netAfter);
         document.getElementById('sumProfit').textContent = money(after - cost);
-        const creditBox = document.getElementById('creditAlert');
-        if (creditBox) {
-            creditBox.classList.toggle('d-none', credit <= 0.0005);
+        const creditNote = document.getElementById('sumCreditNote');
+        if (creditNote) {
+            creditNote.classList.toggle('d-none', credit <= 0.0005);
             if (credit > 0.0005) {
-                creditBox.textContent = 'تنبيه: يُخصم رصيد مرتجع ' + money(credit) + ' من أصناف الفاتورة ' + money(cost) + '. إجمالي الفاتورة يصبح ' + money(netCost) + '.';
+                creditNote.textContent = 'أصل ' + money(cost) + ' − مرتجع ' + money(credit);
             }
         }
         document.querySelectorAll('[data-claim-supplier]').forEach(function (cell) {
             const sid = cell.dataset.claimSupplier;
             const entered = bySupplier[sid] || 0;
-            const avail = parseFloat((supplierCredits && supplierCredits[sid]) || 0) || 0;
-            cell.textContent = money(Math.max(0, entered - Math.min(Math.max(0, avail), entered)));
+            cell.textContent = money(entered);
         });
         let overMessages = [];
         let warnMessages = [];
         (claimSuppliers || []).forEach(function (sup) {
             const entered = bySupplier[String(sup.id)] || 0;
-            const avail = parseFloat((supplierCredits && supplierCredits[String(sup.id)]) || 0) || 0;
-            const net = Math.max(0, entered - Math.min(Math.max(0, avail), entered));
             const row = document.querySelector('[data-supplier-row="' + sup.id + '"]');
-            const over = net - sup.amount > 0.0005;
-            const matched = Math.abs(net - sup.amount) <= 0.0005;
+            const over = entered - sup.amount > 0.0005;
+            const matched = Math.abs(entered - sup.amount) <= 0.0005;
             if (row) {
                 row.classList.toggle('is-unbalanced', !matched);
                 row.classList.toggle('is-balanced', matched);
                 row.classList.remove('table-danger');
             }
             if (over) {
-                overMessages.push(sup.name + ': بعد الخصم ' + money(net) + ' وصافي المطالبة ' + money(sup.amount));
-            } else if (Math.abs(net - sup.amount) > 0.0005) {
-                warnMessages.push(sup.name + ': بعد الخصم ' + money(net) + ' وصافي المطالبة ' + money(sup.amount));
+                overMessages.push(sup.name + ': المدخل ' + money(entered) + ' وأصل المطالبة ' + money(sup.amount));
+            } else if (!matched && entered > 0) {
+                warnMessages.push(sup.name + ': المدخل ' + money(entered) + ' وأصل المطالبة ' + money(sup.amount));
             }
         });
-        if (claimAmount !== null && Math.abs(netCost - claimAmount) > 0.0005 && !overMessages.length) {
-            warnMessages.unshift('إجمالي الفاتورة (' + money(netCost) + ') لا يساوي صافي المطالبة (' + money(claimAmount) + ').');
+        if (claimAmount !== null && cost > 0 && Math.abs(cost - claimAmount) > 0.0005 && !overMessages.length) {
+            warnMessages.unshift('أصل الأصناف (' + money(cost) + ') لا يساوي أصل المطالبة (' + money(claimAmount) + ').');
         }
-        const overBox = document.getElementById('claimOverrun');
-        if (overBox) {
-            overBox.classList.toggle('d-none', overMessages.length === 0);
-            if (overMessages.length) {
-                overBox.textContent = 'تنبيه: ' + overMessages.join(' — ') + '. يُحفظ إذا كان الفرق رصيد مرتجع.';
-            }
-        }
-        const box = document.getElementById('claimMismatch');
-        if (box) {
-            const showWarn = warnMessages.length > 0 && overMessages.length === 0;
-            box.classList.toggle('d-none', !showWarn);
-            if (showWarn) {
-                box.textContent = 'تنبيه: ' + warnMessages.join(' — ');
-            }
+        const status = document.getElementById('invoiceFormStatus');
+        if (status) {
+            const msgs = overMessages.concat(warnMessages);
+            status.classList.toggle('d-none', msgs.length === 0);
+            status.classList.toggle('alert-danger', overMessages.length > 0);
+            status.classList.toggle('alert-warning', overMessages.length === 0 && warnMessages.length > 0);
+            status.textContent = msgs.length ? msgs.join(' — ') : '';
         }
         const saveBtn = document.getElementById('saveInvoiceBtn');
         if (saveBtn) saveBtn.disabled = false;

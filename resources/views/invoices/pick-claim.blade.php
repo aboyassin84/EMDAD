@@ -35,7 +35,7 @@
         <div class="emdad-panel p-4 text-center">
             <p class="mb-3">لا توجد مطالبة مستلمة بدون فاتورة. أصدر المطالبة، أكّد الاستلام، ثم أضف الفاتورة من صفحة المطالبة.</p>
             @can('claims.create')
-                <a href="{{ route('claims.create') }}" class="btn btn-primary">إصدار مطالبة موردين</a>
+                <a href="{{ route('claims.create', ['fresh' => 1]) }}" class="btn btn-primary">إصدار مطالبة موردين</a>
             @endcan
         </div>
     @else

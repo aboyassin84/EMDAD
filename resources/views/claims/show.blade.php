@@ -9,6 +9,9 @@
         <div class="d-flex gap-2 align-items-center">
             <a href="{{ route('claims.documents', $claim) }}" class="btn btn-outline-light btn-sm">مستندات المطالبة</a>
             <a href="{{ route('claims.print', $claim) }}" class="btn btn-warning btn-sm" target="_blank">طباعة المطالبة</a>
+            @if ($claim->purchaseInvoice?->hasReturns())
+                <a href="{{ route('invoices.return-handover', $claim->purchaseInvoice) }}" class="btn btn-outline-warning btn-sm" target="_blank">محضر استلام المرتجع</a>
+            @endif
             @can('تعديل')
                 @unless ($claim->isSettled())
                     <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#settleModal">تأكيد الاستلام</button>
@@ -104,7 +107,7 @@
                         <table class="table table-bordered text-center align-middle">
                             <thead class="table-dark">
                                 <tr>
-                                    <th>#</th><th>المورد</th><th>المصرف</th><th>رقم الحساب</th><th>اسم المستفيد</th><th>البيان</th><th>الصافي للتحويل</th><th>رصيد مرتجع متاح</th><th></th>
+                                    <th>#</th><th>المورد</th><th>المصرف</th><th>رقم الحساب</th><th>اسم المستفيد</th><th>البيان</th><th>أصل المبلغ</th><th>الصافي للتحويل</th><th>رصيد مرتجع متاح</th><th></th>
                                 </tr>
                             </thead>
                             <tbody id="claimSuppliersBody">
@@ -114,14 +117,25 @@
                                         <td class="fw-bold">
                                             {{ $row->supplier_name }}
                                             <input type="hidden" name="supplier_lines[{{ $i }}][id]" value="{{ $row->id }}">
-                                            <input type="hidden" name="supplier_lines[{{ $i }}][supplier_id]" value="{{ $row->supplier_id }}" class="claim-supplier-id">
+                                            <input type="hidden" name="supplier_lines[{{ $i }}][supplier_id]" value="{{ $row->supplier_id }}" class="claim-supplier-id" data-credit="{{ ($row->supplier?->creditBalance() ?? 0) + (float) $row->credit_applied }}">
                                         </td>
                                         <td>{{ $row->bank_name ?: '—' }}</td>
                                         <td>{{ $row->account_number ?: '—' }}</td>
                                         <td>{{ $row->beneficiary_name ?: '—' }}</td>
-                                        <td><input type="text" name="supplier_lines[{{ $i }}][description]" class="form-control form-control-sm" value="{{ $row->description }}"></td>
-                                        <td><input type="number" step="0.001" min="0.001" name="supplier_lines[{{ $i }}][amount]" class="form-control form-control-sm claim-amt" value="{{ $row->amount }}" required></td>
-                                        <td>@money($row->supplier?->creditBalance() ?? 0)</td>
+                                        <td>
+                                            <input type="text" name="supplier_lines[{{ $i }}][description]" class="form-control form-control-sm" value="{{ $row->description }}">
+                                            <div class="small text-warning fw-bold mt-1 claim-credit-note {{ (float) $row->credit_applied > 0 ? '' : 'd-none' }}">
+                                                @if ((float) $row->credit_applied > 0)
+                                                    أصل المبلغ @money($row->amount) − مرتجع @money($row->credit_applied) = صافي تحويل @money($row->netAmount())
+                                                @endif
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <input type="number" step="0.001" min="0.001" name="supplier_lines[{{ $i }}][amount]" class="form-control form-control-sm claim-amt" value="{{ $row->amount }}" required>
+                                            <input type="hidden" name="supplier_lines[{{ $i }}][credit_applied]" class="claim-credit" value="{{ $row->credit_applied }}">
+                                        </td>
+                                        <td class="fw-bold claim-net">@money($row->netAmount())</td>
+                                        <td>@money(($row->supplier?->creditBalance() ?? 0) + (float) $row->credit_applied)</td>
                                         <td>
                                             <button form="del-sup-{{ $row->id }}" class="btn btn-sm btn-outline-danger">حذف</button>
                                         </td>
@@ -140,9 +154,7 @@
                                 @endif
                             @endcan
                         </div>
-                        @if ($claim->canAddSuppliers())
-                            <div class="fw-bold">إجمالي الموردين: <span id="cCost">@money($claim->supplierTotal())</span></div>
-                        @endif
+                        <div class="fw-bold">إجمالي الموردين: <span id="cCost">@money($claim->supplierTotal())</span></div>
                     </div>
                 </form>
                 @foreach ($claim->suppliers as $row)
@@ -165,19 +177,33 @@
                             <td class="cs-bank text-muted">—</td>
                             <td class="cs-account text-muted">—</td>
                             <td class="cs-beneficiary text-muted">—</td>
-                            <td><input type="text" name="supplier_lines[__i__][description]" class="form-control form-control-sm" placeholder="عرض / أصناف"></td>
-                            <td><input type="number" step="0.001" min="0.001" name="supplier_lines[__i__][amount]" class="form-control form-control-sm claim-amt" required></td>
+                            <td>
+                                <input type="text" name="supplier_lines[__i__][description]" class="form-control form-control-sm" placeholder="عرض / أصناف">
+                                <div class="small text-warning fw-bold mt-1 claim-credit-note d-none"></div>
+                            </td>
+                            <td>
+                                <input type="number" step="0.001" min="0.001" name="supplier_lines[__i__][amount]" class="form-control form-control-sm claim-amt" required placeholder="أصل الفاتورة">
+                                <input type="hidden" name="supplier_lines[__i__][credit_applied]" class="claim-credit" value="0">
+                            </td>
+                            <td class="fw-bold claim-net">0.000</td>
                             <td class="cs-credit text-muted">—</td>
                             <td><button type="button" class="btn btn-sm btn-outline-danger cs-remove">حذف</button></td>
                         </tr>
                     </template>
                 @endif
+                @include('claims.partials.return-sources')
             @else
+                @php $showCredit = $claim->hasReturnCredit(); @endphp
                 <div class="table-responsive">
                     <table class="table table-bordered text-center">
                         <thead class="table-dark">
                             <tr>
-                                <th>#</th><th>المورد</th><th>المصرف</th><th>رقم الحساب</th><th>اسم المستفيد</th><th>البيان</th><th>الصافي للتحويل</th>
+                                <th>#</th><th>المورد</th><th>المصرف</th><th>رقم الحساب</th><th>اسم المستفيد</th><th>البيان</th>
+                                @if ($showCredit)
+                                    <th>أصل المبلغ</th>
+                                    <th>مرتجع</th>
+                                @endif
+                                <th>الصافي للتحويل</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -189,12 +215,17 @@
                                     <td>{{ $row->account_number ?: '—' }}</td>
                                     <td>{{ $row->beneficiary_name ?: '—' }}</td>
                                     <td>{{ $row->description ?: '—' }}</td>
+                                    @if ($showCredit)
+                                        <td>@money($row->amount)</td>
+                                        <td>{{ (float) $row->credit_applied > 0 ? \App\Support\Money::format($row->credit_applied) : '—' }}</td>
+                                    @endif
                                     <td class="fw-bold">@money($row->netAmount())</td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 </div>
+                @include('claims.partials.return-sources')
             @endif
         </div>
         @include('claims.partials.expenses-panel')
@@ -212,7 +243,7 @@
             </div>
             @if ($linked->mismatchesClaim())
                 <div class="alert alert-warning fw-bold">
-                    تنبيه: إجمالي الموردين في المطالبة (@money($claim->supplierTotal())) غير مساوٍ لإجمالي الفاتورة الأصلي (@money($linked->total_cost)).
+                    تنبيه: أصل أصناف الفاتورة (@money($linked->originalGoodsCost())) غير مساوٍ لأصل مبالغ الموردين في المطالبة (@money($claim->originalSupplierTotal())).
                 </div>
             @endif
         @endif
@@ -265,7 +296,7 @@
             @if ($gaps !== [])
                 <div class="text-danger fw-bold mb-2">ناقص: {{ implode('، ', $gaps) }}</div>
             @else
-                <div class="text-muted mb-2">ارفع المطالبة الأصلية والمحضر الموقع وفاتورة وتحويل كل مورد من صفحة المستندات.</div>
+                <div class="text-muted mb-2">ارفع المطالبة الأصلية والمحضر الموقع@if ($claim->purchaseInvoice?->hasReturns()) ومحضر استلام المرتجع الموقع@endif وفاتورة وتحويل كل مورد من صفحة المستندات.</div>
             @endif
             <a href="{{ route('claims.documents', $claim) }}" class="btn btn-dark">إدارة كل المستندات من مكان واحد</a>
         </div>
@@ -406,22 +437,34 @@ function sumClaimExpenses(){
 @endpush
 @endif
 
-@if ($claim->canAddSuppliers())
+@if ($claim->canEditSuppliers())
 @push('scripts')
 <script>
 function money(n){ return (Math.round(n*1000)/1000).toFixed(3); }
 function sumSuppliers(){
-    let t = 0;
-    document.querySelectorAll('.claim-amt').forEach(function (el) { t += parseFloat(el.value) || 0; });
+    const t = window.emdadSupplierCredit ? window.emdadSupplierCredit.applyAll() : 0;
     const el = document.getElementById('cCost');
     if (el) el.textContent = money(t);
 }
 (function () {
     const body = document.getElementById('claimSuppliersBody');
     const tplEl = document.getElementById('claimSupplierTpl');
-    if (!body || !tplEl) return;
-    const tpl = tplEl.innerHTML;
+    if (!body) return;
+    const tpl = tplEl ? tplEl.innerHTML : '';
     let idx = {{ $claim->suppliers->count() }};
+    @php
+        $creditMap = [];
+        foreach ($suppliers as $supplier) {
+            $creditMap[(string) $supplier->id] = $supplier->creditBalance();
+        }
+        foreach ($claim->suppliers as $row) {
+            $sid = (string) $row->supplier_id;
+            $creditMap[$sid] = ($row->supplier?->creditBalance() ?? 0) + (float) $row->credit_applied;
+        }
+    @endphp
+    if (window.emdadSupplierCredit) {
+        window.emdadSupplierCredit.map = @json($creditMap);
+    }
 
     function usedIds() {
         return [].map.call(document.querySelectorAll('.claim-supplier-id'), function (el) {
@@ -439,8 +482,13 @@ function sumSuppliers(){
             const creditCell = row.querySelector('.cs-credit');
             if (creditCell) creditCell.textContent = (opt && opt.dataset.credit) ? money(parseFloat(opt.dataset.credit) || 0) : '—';
         }
-        sel.addEventListener('change', fillBank);
-        if (window.jQuery) jQuery(sel).on('change', fillBank);
+        function onSupplierChange() {
+            fillBank();
+            if (window.emdadSupplierCredit) window.emdadSupplierCredit.notify(row);
+            sumSuppliers();
+        }
+        sel.addEventListener('change', onSupplierChange);
+        if (window.jQuery) jQuery(sel).on('change', onSupplierChange);
         row.querySelector('.claim-amt').addEventListener('input', sumSuppliers);
         row.querySelector('.cs-remove').addEventListener('click', function () { row.remove(); numberRows(); sumSuppliers(); });
         if (window.enhanceSelects) window.enhanceSelects(row);
@@ -452,6 +500,7 @@ function sumSuppliers(){
     }
 
     function addRow(selectId) {
+        if (!tpl) return;
         body.insertAdjacentHTML('beforeend', tpl.replaceAll('__i__', idx++));
         const row = body.lastElementChild;
         const used = usedIds();
@@ -539,6 +588,7 @@ function sumSuppliers(){
                 opt.dataset.bank = res.bank_name || '';
                 opt.dataset.account = res.account_number || '';
                 opt.dataset.beneficiary = res.beneficiary_name || '';
+                opt.dataset.credit = '0';
                 select.append(opt);
             });
             addRow(res.id);
@@ -553,6 +603,7 @@ function sumSuppliers(){
             toastr.error(msg);
         });
     });
+    sumSuppliers();
 })();
 </script>
 @endpush

@@ -90,6 +90,96 @@ class FinancialClaim extends Model
         return ($this->isSuppliers() || $this->isExpenses()) && $this->canMutate();
     }
 
+    public function originalSupplierTotal(): float
+    {
+        return round($this->suppliers->sum(fn ($row) => (float) $row->amount), 3);
+    }
+
+    public function returnCreditTotal(): float
+    {
+        return round($this->suppliers->sum(fn ($row) => (float) $row->credit_applied), 3);
+    }
+
+    public function hasReturnCredit(): bool
+    {
+        return $this->returnCreditTotal() > 0.0005;
+    }
+
+    public function appliedReturnSources(): \Illuminate\Support\Collection
+    {
+        if (! $this->hasReturnCredit()) {
+            return collect();
+        }
+
+        $this->loadMissing('suppliers');
+        $sources = collect();
+
+        foreach ($this->suppliers as $line) {
+            $need = round((float) $line->credit_applied, 3);
+            if ($need <= 0.0005) {
+                continue;
+            }
+
+            $returns = SupplierReturn::query()
+                ->with(['invoice', 'item'])
+                ->where('supplier_id', $line->supplier_id)
+                ->orderBy('id')
+                ->get();
+
+            if ($returns->isEmpty()) {
+                continue;
+            }
+
+            $sourceInvoiceIds = $returns->pluck('purchase_invoice_id')->filter()->unique()->values();
+            $sourceClaimIds = $sourceInvoiceIds->isEmpty()
+                ? collect()
+                : PurchaseInvoice::query()
+                    ->whereIn('id', $sourceInvoiceIds)
+                    ->whereNotNull('financial_claim_id')
+                    ->pluck('financial_claim_id');
+
+            $consumedBefore = (float) FinancialClaimSupplier::query()
+                ->where('supplier_id', $line->supplier_id)
+                ->where('financial_claim_id', '<', $this->id)
+                ->when($sourceClaimIds->isNotEmpty(), fn ($query) => $query->whereNotIn('financial_claim_id', $sourceClaimIds))
+                ->sum('credit_applied');
+
+            $skip = max(0, $consumedBefore);
+
+            foreach ($returns as $ret) {
+                $amount = (float) $ret->amount;
+                if ($amount <= 0) {
+                    continue;
+                }
+                $available = $amount;
+                if ($skip > 0) {
+                    $used = min($skip, $available);
+                    $available -= $used;
+                    $skip -= $used;
+                }
+                if ($available <= 0.0005) {
+                    continue;
+                }
+                $take = min($need, $available);
+                $qty = round(((float) $ret->quantity) * ($take / $amount), 3);
+                $sources->push((object) [
+                    'supplier_name' => $line->supplier_name,
+                    'invoice_id' => $ret->purchase_invoice_id ? (int) $ret->purchase_invoice_id : null,
+                    'invoice_number' => $ret->invoice?->number ?: '—',
+                    'item_name' => $ret->item?->name,
+                    'quantity' => $qty,
+                    'amount' => round($take, 3),
+                ]);
+                $need = round($need - $take, 3);
+                if ($need <= 0.0005) {
+                    break;
+                }
+            }
+        }
+
+        return $sources;
+    }
+
     public function supplierTotal(): float
     {
         return round($this->suppliers->sum(fn ($row) => $row->netAmount()), 3);
@@ -144,7 +234,22 @@ class FinancialClaim extends Model
             }
         }
 
+        if ($this->needsSignedReturnHandover($files)) {
+            $gaps[] = 'محضر استلام المرتجع بعد التوقيع';
+        }
+
         return array_values(array_unique($gaps));
+    }
+
+    public function needsSignedReturnHandover($files = null): bool
+    {
+        if (! $this->purchaseInvoice?->hasReturns()) {
+            return false;
+        }
+
+        $files ??= $this->relationLoaded('attachments') ? $this->attachments : $this->attachments()->get();
+
+        return $files->where('kind', 'signed_return_handover')->isEmpty();
     }
 
     public function attachments()

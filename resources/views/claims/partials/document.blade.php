@@ -38,6 +38,7 @@
 </div>
 
 @if ($claim->isSuppliers())
+    @php $showCredit = $claim->hasReturnCredit(); @endphp
     <table class="lines">
         <thead>
             <tr>
@@ -47,6 +48,10 @@
                 <th>رقم الحساب</th>
                 <th>اسم المستفيد</th>
                 <th>البيان</th>
+                @if ($showCredit)
+                    <th>أصل المبلغ</th>
+                    <th>مرتجع</th>
+                @endif
                 <th>الصافي للتحويل</th>
             </tr>
         </thead>
@@ -59,6 +64,10 @@
                     <td>{{ $row->account_number ?: '—' }}</td>
                     <td>{{ $row->beneficiary_name ?: '—' }}</td>
                     <td>{{ $row->description ?: '—' }}</td>
+                    @if ($showCredit)
+                        <td>@money($row->amount)</td>
+                        <td>{{ (float) $row->credit_applied > 0 ? \App\Support\Money::format($row->credit_applied) : '—' }}</td>
+                    @endif
                     <td>@money($row->netAmount())</td>
                 </tr>
             @endforeach
@@ -66,10 +75,15 @@
         <tfoot>
             <tr>
                 <td colspan="6">إجمالي مطالبة الموردين ({{ $claim->suppliers->count() }})</td>
-                <td>@money($claim->total_cost)</td>
+                @if ($showCredit)
+                    <td>@money($claim->originalSupplierTotal())</td>
+                    <td>@money($claim->returnCreditTotal())</td>
+                @endif
+                <td>@money($claim->supplierTotal())</td>
             </tr>
         </tfoot>
             </table>
+            @include('claims.partials.return-sources', ['print' => true])
             @if ($claim->expenses->isNotEmpty())
                 <table class="lines">
                     <thead>

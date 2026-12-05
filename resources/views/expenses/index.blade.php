@@ -51,7 +51,7 @@
                                 <input type="date" name="expense_date" class="form-control" value="{{ now()->toDateString() }}" required>
                             </div>
                             <div class="col-md-8 d-flex align-items-end">
-                                <a href="{{ route('claims.create', ['type' => 'expenses']) }}" class="btn btn-outline-dark">إصدار مطالبة للمصروفات</a>
+                                <a href="{{ route('claims.create', ['type' => 'expenses', 'fresh' => 1]) }}" class="btn btn-outline-dark">إصدار مطالبة للمصروفات</a>
                             </div>
                         </div>
 

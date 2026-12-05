@@ -9,7 +9,7 @@
     </div>
     @include('partials.alerts')
     @can('إضافة')
-    <a href="{{ route('claims.create') }}" class="btn btn-primary mb-3 w-100">إصدار مطالبة جديدة</a>
+    <a href="{{ route('claims.create', ['fresh' => 1]) }}" class="btn btn-primary mb-3 w-100">إصدار مطالبة جديدة</a>
     @endcan
     <div class="emdad-panel">
         <div class="table-responsive">

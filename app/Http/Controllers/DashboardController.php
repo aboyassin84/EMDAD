@@ -102,7 +102,7 @@ class DashboardController extends Controller
         $withGaps = FinancialClaim::query()
             ->where('type', 'suppliers')
             ->where('status', 'settled')
-            ->with(['project', 'suppliers', 'attachments', 'purchaseInvoice.attachments'])
+            ->with(['project', 'suppliers', 'attachments', 'purchaseInvoice.attachments', 'purchaseInvoice.returns'])
             ->latest('settled_at')
             ->get();
 

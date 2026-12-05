@@ -28,7 +28,7 @@ class PurchaseInvoiceController extends Controller
         $from = Period::from($request->get('from'));
         $to = Period::to($request->get('to'));
 
-        $query = PurchaseInvoice::with(['project', 'supplier', 'items.supplier', 'claim'])->latest('invoice_date')->latest('id');
+        $query = PurchaseInvoice::with(['project', 'supplier', 'items.supplier', 'claim'])->withExists('returns')->latest('invoice_date')->latest('id');
 
         if ($request->filled('status')) {
             $query->where('payment_status', $request->status);
@@ -148,7 +148,7 @@ class PurchaseInvoiceController extends Controller
 
     public function show(PurchaseInvoice $invoice): View
     {
-        $invoice->load(['project', 'supplier', 'claim.suppliers', 'items.item.category', 'items.supplier', 'items.returns', 'attachments.supplier', 'creator']);
+        $invoice->load(['project', 'supplier', 'claim.suppliers', 'items.item.category', 'items.supplier', 'items.returns', 'returns.item', 'returns.invoiceItem.item', 'returns.supplier', 'attachments.supplier', 'creator']);
 
         return view('invoices.show', compact('invoice'));
     }
@@ -208,7 +208,7 @@ class PurchaseInvoiceController extends Controller
 
     public function print(PurchaseInvoice $invoice): View
     {
-        $invoice->load(['project', 'supplier', 'claim', 'items.item', 'items.supplier', 'items.returns', 'creator']);
+        $invoice->load(['project', 'supplier', 'claim', 'items.item', 'items.supplier', 'items.returns', 'returns.item', 'returns.invoiceItem.item', 'returns.supplier', 'creator']);
 
         return view('invoices.print', compact('invoice'));
     }
@@ -219,6 +219,16 @@ class PurchaseInvoiceController extends Controller
         $invoice->load(['project', 'items.item.category']);
 
         return view('invoices.handover', compact('invoice'));
+    }
+
+    public function returnHandover(PurchaseInvoice $invoice): View|RedirectResponse
+    {
+        $invoice->load(['project', 'items.item.category', 'items.returns', 'returns', 'claim']);
+        if (! $invoice->hasReturns()) {
+            return redirect()->route('invoices.show', $invoice)->with('error', 'لا يوجد مرتجع على هذه الفاتورة.');
+        }
+
+        return view('invoices.return-handover', compact('invoice'));
     }
 
     public function storeReturn(Request $request, PurchaseInvoice $invoice): RedirectResponse
@@ -251,11 +261,12 @@ class PurchaseInvoiceController extends Controller
         ]);
 
         $invoice->load(['items.returns', 'claim.suppliers']);
-        $invoice->applySupplierCredits();
         $invoice->recalculateTotals();
         $invoice->save();
 
-        return back()->with('success', 'تم تسجيل المرتجع وخصمه من إجمالي الفاتورة بمبلغ '.\App\Support\Money::format($amount).'.');
+        return redirect()
+            ->route('invoices.return-handover', $invoice)
+            ->with('success', 'تم تسجيل المرتجع. اطبع محضر استلام المرتجع ثم ارفعه بعد التوقيع.');
     }
 
     public function destroyAttachment(PurchaseInvoice $invoice, Attachment $attachment): RedirectResponse

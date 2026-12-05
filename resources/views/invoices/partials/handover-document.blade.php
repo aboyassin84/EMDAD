@@ -1,12 +1,17 @@
 @php
+    $handoverType = $handoverType ?? 'delivery';
+    $isReturn = $handoverType === 'return';
     $companyLegal = config('app.company_tagline');
-    $date = $invoice->invoice_date;
+    $date = $isReturn
+        ? ($invoice->returns->max('created_at') ?? now())
+        : $invoice->invoice_date;
+    $date = \Illuminate\Support\Carbon::parse($date);
     $dayName = $date->copy()->locale('ar')->translatedFormat('l');
     $d = $date->format('d');
     $m = $date->format('m');
     $y = $date->format('Y');
     $partyTwo = $invoice->project?->worksBranchLabel() ?? 'شعبة الأشغال';
-    $items = $invoice->items;
+    $items = $isReturn ? $invoice->returnedLines() : $invoice->items;
     $itemCount = $items->count();
     $ordinals = ['أولاً', 'ثانياً', 'ثالثاً', 'رابعاً', 'خامساً', 'سادساً', 'سابعاً', 'ثامناً', 'تاسعاً', 'عاشراً'];
     $groups = $items->groupBy(fn ($line) => $line->item?->category_id ?: 0);
@@ -24,34 +29,59 @@
             <img src="{{ asset('img/emdad-logo.png') }}" alt="شعار شركة إمداد">
         </div>
     </div>
-    <div class="seal">محضر تسليم واستلام</div>
+    <div class="seal">{{ $isReturn ? 'محضر استلام مرتجع' : 'محضر تسليم واستلام' }}</div>
     <div class="meta">
         <div><span>رقم إشاري</span><strong>{{ $invoice->number }}</strong></div>
         <div><span>التاريخ</span><strong>{{ $d }} / {{ $m }} / {{ $y }}</strong></div>
         <div><span>الطرف الثاني</span><strong>{{ $partyTwo }}</strong></div>
     </div>
     <div class="ho-body">
-        <p>
-            إنه في يوم <strong>{{ $dayName }}</strong> الموافق <strong>{{ $d }} / {{ $m }} / {{ $y }}م</strong>،
-            تم بعون الله وتوفيقه إجراء عملية التسليم والاستلام بين كل من:
-        </p>
-        <p class="party">الطرف الأول: {{ $companyLegal }}.</p>
-        <p class="party">الطرف الثاني: {{ $partyTwo }}</p>
-        <p>
-            حيث قام الطرف الأول بتسليم الطرف الثاني التجهيزات والمستلزمات تفصيلاً في الكشف المرفق بهذا المحضر،
-            والذي يتضمن بيان الأصناف والكميات والمواصفات المطلوبة.
-        </p>
-        <p>
-            وقد قام الطرف الثاني بمعاينة واستلام الأصناف وفقاً لما هو موضح في الكشف المرفق من
-            <strong>{{ $itemCount }}</strong> بند، على أن يتم إثبات أي نقص أو ملاحظة، في الكشف المرفق.
-        </p>
-        <p>
-            ويُعتبر الكشف المرفق جزءاً لا يتجزأ من هذا المحضر ومكملاً له، وتُعد البيانات الواردة به أساساً
-            لعملية التسليم والاستلام بين الطرفين.
-        </p>
-        <p>
-            وبناءً عليه، تم تحرير هذا المحضر من نسختين أصليتين، تسلم كل طرف نسخة للعمل بموجبها.
-        </p>
+        @if ($isReturn)
+            <p>
+                إنه في يوم <strong>{{ $dayName }}</strong> الموافق <strong>{{ $d }} / {{ $m }} / {{ $y }}م</strong>،
+                تم بعون الله وتوفيقه إجراء عملية <strong>استلام المرتجع</strong> بين كل من:
+            </p>
+            <p class="party">الطرف الأول: {{ $companyLegal }}.</p>
+            <p class="party">الطرف الثاني: {{ $partyTwo }}</p>
+            <p>
+                حيث قام الطرف الثاني بإرجاع الأصناف المبينة تفصيلاً في الكشف المرفق بهذا المحضر إلى الطرف الأول،
+                ويقتصر هذا المحضر على الكميات المرتجعة فقط دون بقية أصناف الفاتورة.
+            </p>
+            <p>
+                وقد قام الطرف الأول بمعاينة واستلام الأصناف المرتجعة وفقاً لما هو موضح في الكشف المرفق من
+                <strong>{{ $itemCount }}</strong> بند، على أن يتم إثبات أي نقص أو ملاحظة في الكشف المرفق.
+            </p>
+            <p>
+                ويُعتبر الكشف المرفق جزءاً لا يتجزأ من هذا المحضر ومكملاً له، وتُعد البيانات الواردة به أساساً
+                لعملية استلام المرتجع بين الطرفين.
+            </p>
+            <p>
+                وبناءً عليه، تم تحرير هذا المحضر من نسختين أصليتين، تسلم كل طرف نسخة للعمل بموجبها،
+                ثم يُرفع المحضر بعد التوقيع ضمن مستندات المطالبة.
+            </p>
+        @else
+            <p>
+                إنه في يوم <strong>{{ $dayName }}</strong> الموافق <strong>{{ $d }} / {{ $m }} / {{ $y }}م</strong>،
+                تم بعون الله وتوفيقه إجراء عملية التسليم والاستلام بين كل من:
+            </p>
+            <p class="party">الطرف الأول: {{ $companyLegal }}.</p>
+            <p class="party">الطرف الثاني: {{ $partyTwo }}</p>
+            <p>
+                حيث قام الطرف الأول بتسليم الطرف الثاني التجهيزات والمستلزمات تفصيلاً في الكشف المرفق بهذا المحضر،
+                والذي يتضمن بيان الأصناف والكميات والمواصفات المطلوبة.
+            </p>
+            <p>
+                وقد قام الطرف الثاني بمعاينة واستلام الأصناف وفقاً لما هو موضح في الكشف المرفق من
+                <strong>{{ $itemCount }}</strong> بند، على أن يتم إثبات أي نقص أو ملاحظة، في الكشف المرفق.
+            </p>
+            <p>
+                ويُعتبر الكشف المرفق جزءاً لا يتجزأ من هذا المحضر ومكملاً له، وتُعد البيانات الواردة به أساساً
+                لعملية التسليم والاستلام بين الطرفين.
+            </p>
+            <p>
+                وبناءً عليه، تم تحرير هذا المحضر من نسختين أصليتين، تسلم كل طرف نسخة للعمل بموجبها.
+            </p>
+        @endif
     </div>
     <div class="ho-signs">
         <div class="ho-sign">
@@ -84,14 +114,14 @@
             <img src="{{ asset('img/emdad-logo.png') }}" alt="شعار شركة إمداد">
         </div>
     </div>
-    <div class="seal">كشف الأصناف المرفق — {{ $invoice->number }}</div>
+    <div class="seal">{{ $isReturn ? 'كشف الأصناف المرتجعة' : 'كشف الأصناف المرفق' }} — {{ $invoice->number }}</div>
     <table class="ho-items">
         <thead>
             <tr>
                 <th style="width:8%">م</th>
                 <th>الصنف</th>
-                <th style="width:14%">العدد</th>
-                <th style="width:16%">الاستلام</th>
+                <th style="width:14%">{{ $isReturn ? 'كمية المرتجع' : 'العدد' }}</th>
+                <th style="width:16%">{{ $isReturn ? 'الاستلام' : 'الاستلام' }}</th>
             </tr>
         </thead>
         <tbody>
@@ -105,7 +135,7 @@
                 </tr>
                 @foreach ($lines as $line)
                     @php
-                        $qty = (float) $line->quantity;
+                        $qty = $isReturn ? $line->returnedQuantity() : (float) $line->quantity;
                         $qtyLabel = abs($qty - round($qty)) < 0.0005
                             ? (string) (int) round($qty)
                             : \App\Support\Money::format($qty);
@@ -124,7 +154,7 @@
         <div class="fld">اسم المستلم: <span class="dots"></span></div>
         <div class="fld">الصفة: <span class="dots"></span></div>
         <div class="fld">التوقيع والختم: <span class="dots"></span></div>
-        <div class="fld">تم التسليم: <span class="ho-box"></span> نعم &nbsp;&nbsp; <span class="ho-box"></span> لا</div>
+        <div class="fld">{{ $isReturn ? 'تم استلام المرتجع' : 'تم التسليم' }}: <span class="ho-box"></span> نعم &nbsp;&nbsp; <span class="ho-box"></span> لا</div>
     </div>
     <div class="ho-page">الصفحة (2)</div>
 </div>

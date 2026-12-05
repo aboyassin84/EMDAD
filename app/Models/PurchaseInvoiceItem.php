@@ -52,6 +52,10 @@ class PurchaseInvoiceItem extends Model
 
     public function returnedQuantity(): float
     {
+        if ($this->relationLoaded('returns')) {
+            return (float) $this->returns->sum('quantity');
+        }
+
         return (float) $this->returns()->sum('quantity');
     }
 

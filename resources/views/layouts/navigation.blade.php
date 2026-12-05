@@ -75,8 +75,13 @@
             </a>
             <ul class="dropdown-menu">
                 @can('claims.view')
-                <li><a class="dropdown-item {{ Route::is('claims.*') ? 'active' : '' }}" href="{{ route('claims.index') }}">
+                <li><a class="dropdown-item {{ Route::is('claims.index') || Route::is('claims.show') ? 'active' : '' }}" href="{{ route('claims.index') }}">
                     <i class="fas fa-file-signature me-2 nav-ico ico-doc"></i> المطالبات المالية
+                </a></li>
+                @endcan
+                @can('claims.create')
+                <li><a class="dropdown-item {{ Route::is('claims.create') ? 'active' : '' }}" href="{{ route('claims.create', ['fresh' => 1]) }}">
+                    <i class="fas fa-plus-circle me-2 nav-ico ico-add"></i> إصدار مطالبة جديدة
                 </a></li>
                 @endcan
                 @can('treasury.view')

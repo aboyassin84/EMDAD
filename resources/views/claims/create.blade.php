@@ -77,7 +77,7 @@
 
         <div id="suppliersPane">
             <div class="alert alert-dark" id="claimSuppliersHint">
-                أدخل لكل مورد <strong>المبلغ الصافي الذي سيُحوَّل له</strong>. إذا كان له رصيد مرتجع يظهر بجانب اسمه فخصمه أنت من المبلغ. الأصناف تُدخل لاحقاً في الفاتورة بسعر الشراء الكامل.
+                أدخل لكل مورد <strong>أصل مبلغ الفاتورة/العرض</strong>. إن كان له مرتجع غير مسوّى يُخصم تلقائياً ويظهر الصافي للتحويل. الأصناف تُدخل لاحقاً في الفاتورة بسعر الشراء الكامل.
             </div>
             <div class="alert alert-warning fw-bold d-none" id="claimProjectFirst">اختر المشروع أولاً ثم أضف الموردين.</div>
             <div class="emdad-panel mb-3">
@@ -94,6 +94,7 @@
                                 <th>رقم الحساب</th>
                                 <th>اسم المستفيد</th>
                                 <th>البيان</th>
+                                <th style="min-width:140px">أصل المبلغ</th>
                                 <th style="min-width:140px">الصافي للتحويل</th>
                                 <th></th>
                             </tr>
@@ -177,8 +178,15 @@
                 <td class="cs-bank text-muted">—</td>
                 <td class="cs-account text-muted">—</td>
                 <td class="cs-beneficiary text-muted">—</td>
-                <td><input type="text" name="supplier_lines[__i__][description]" class="form-control" placeholder="عرض / أصناف"></td>
-                <td><input type="number" step="0.001" min="0.001" name="supplier_lines[__i__][amount]" class="form-control claim-amt" required></td>
+                <td>
+                    <input type="text" name="supplier_lines[__i__][description]" class="form-control" placeholder="عرض / أصناف">
+                    <div class="small text-warning fw-bold mt-1 claim-credit-note d-none"></div>
+                </td>
+                <td>
+                    <input type="number" step="0.001" min="0.001" name="supplier_lines[__i__][amount]" class="form-control claim-amt" required placeholder="أصل الفاتورة">
+                    <input type="hidden" name="supplier_lines[__i__][credit_applied]" class="claim-credit" value="0">
+                </td>
+                <td class="fw-bold claim-net">0.000</td>
                 <td><button type="button" class="btn btn-sm btn-outline-danger cs-remove">حذف</button></td>
             </tr>
         </template>
@@ -277,8 +285,7 @@
 <script>
 function money(n){ return (Math.round(n*1000)/1000).toFixed(3); }
 function sumSuppliers(){
-    let t=0;
-    document.querySelectorAll('#claimSuppliersBody .claim-amt').forEach(function(el){ t += parseFloat(el.value)||0; });
+    let t = window.emdadSupplierCredit ? window.emdadSupplierCredit.applyAll() : 0;
     document.querySelectorAll('#claimExpensesBody .claim-exp-amt').forEach(function(el){ t += parseFloat(el.value)||0; });
     const el = document.getElementById('cCost');
     if (el) el.textContent = money(t);
@@ -320,6 +327,17 @@ function toggleClaimType(){
     const tpl = document.getElementById('claimSupplierTpl').innerHTML;
     const existing = @json(array_values(old('supplier_lines', []) ?: []));
     const draftKey = @json('claim.create.'.auth()->id());
+    if (window.emdadSupplierCredit) {
+        window.emdadSupplierCredit.map = @json($suppliers->mapWithKeys(fn ($supplier) => [(string) $supplier->id => $supplier->creditBalance()]));
+    }
+    const url = new URL(window.location.href);
+    const startFresh = url.searchParams.get('fresh') === '1';
+    if (startFresh && window.emdadDraft) {
+        window.emdadDraft.clear(draftKey);
+        url.searchParams.delete('fresh');
+        const q = url.searchParams.toString();
+        history.replaceState({}, '', url.pathname + (q ? '?' + q : '') + url.hash);
+    }
     function bindRow(row){
         const sel = row.querySelector('.claim-supplier');
         function fillBank(){
@@ -328,8 +346,16 @@ function toggleClaimType(){
             row.querySelector('.cs-bank').textContent = (opt && opt.dataset.bank) ? opt.dataset.bank : '—';
             row.querySelector('.cs-account').textContent = (opt && opt.dataset.account) ? opt.dataset.account : '—';
         }
-        sel.addEventListener('change', fillBank);
-        if (window.jQuery) jQuery(sel).on('change', fillBank);
+        sel.addEventListener('change', function () {
+            fillBank();
+            if (window.emdadSupplierCredit) window.emdadSupplierCredit.notify(row);
+            sumSuppliers();
+        });
+        if (window.jQuery) jQuery(sel).on('change', function () {
+            fillBank();
+            if (window.emdadSupplierCredit) window.emdadSupplierCredit.notify(row);
+            sumSuppliers();
+        });
         row.querySelector('.claim-amt').addEventListener('input', sumSuppliers);
         row.querySelector('.cs-remove').addEventListener('click', function(){ row.remove(); sumSuppliers(); });
         if (window.enhanceSelects) window.enhanceSelects(row);
@@ -482,7 +508,7 @@ function toggleClaimType(){
 
     let suppliersToLoad = Array.isArray(existing) ? existing : [];
     let expensesToLoad = Array.isArray(existingExp) ? existingExp : [];
-    if (!suppliersToLoad.length && window.emdadDraft) {
+    if (!startFresh && !suppliersToLoad.length && window.emdadDraft) {
         const draft = window.emdadDraft.unpack(draftKey);
         if (draft) {
             if (draft.type) {
@@ -554,6 +580,7 @@ function toggleClaimType(){
                 opt.dataset.bank = res.bank_name || '';
                 opt.dataset.account = res.account_number || '';
                 opt.dataset.beneficiary = res.beneficiary_name || '';
+                opt.dataset.credit = '0';
                 select.append(opt);
             });
             const last = document.querySelector('#claimSuppliersBody .claim-sup-row:last-child .claim-supplier');

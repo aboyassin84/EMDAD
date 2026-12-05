@@ -68,6 +68,15 @@
         .sum.after { background:#1a2140; color:#fff; border-bottom:4px solid #c9a227; }
         .sum.after .k { color:#f0d39a; }
         .note { margin-top:10px; font-size:12px; color:#5d5640; position:relative; z-index:1; }
+        .return-notice {
+            margin: 0 0 10px; padding: 8px 10px; position: relative; z-index: 1;
+            background: #fff3cd; border: 1px solid #e0cf9a; border-radius: 10px;
+            font-size: 12px; font-weight: 700; color: #5c4a1f; line-height: 1.7; text-align: right;
+        }
+        .return-notice table.return-items { width: 100%; border-collapse: collapse; margin-top: 6px; }
+        .return-notice table.return-items th,
+        .return-notice table.return-items td { border: 1px solid #e0cf9a; padding: 4px 6px; text-align: center; font-size: 11px; }
+        .return-notice table.return-items th { background: #1a2140; color: #f0d39a; }
         .signs { display:flex; justify-content:space-between; margin-top:28px; position:relative; z-index:1; }
         .signs div { width:32%; text-align:center; }
         .signs .line { border-top:2px solid #1a2140; padding-top:6px; font-weight:800; margin-top:32px; font-size:13px; }
@@ -98,7 +107,7 @@
             </div>
         </div>
 
-        <div class="seal">فاتورة شراء {{ $invoice->number }}</div>
+        <div class="seal">فاتورة شراء {{ $invoice->number }}{{ $invoice->hasReturns() ? ' — فيها مرتجع' : '' }}</div>
 
         <div class="meta">
             <div><span>رقم الفاتورة</span><strong>{{ $invoice->number }}</strong></div>
@@ -107,17 +116,21 @@
             <div><span>الموردون</span><strong>{{ $invoice->suppliersLabel() }}</strong></div>
         </div>
 
+        @php $hasReturns = $invoice->hasReturns(); @endphp
         <table class="lines">
             <colgroup>
                 <col style="width:5%">
-                <col style="width:16%">
-                <col style="width:16%">
+                <col style="width:{{ $hasReturns ? '14%' : '16%' }}">
+                <col style="width:{{ $hasReturns ? '14%' : '16%' }}">
                 <col style="width:8%">
+                @if ($hasReturns)
+                    <col style="width:8%">
+                @endif
                 <col style="width:11%">
                 <col style="width:9%">
                 <col style="width:11%">
-                <col style="width:12%">
-                <col style="width:12%">
+                <col style="width:{{ $hasReturns ? '10%' : '12%' }}">
+                <col style="width:{{ $hasReturns ? '10%' : '12%' }}">
             </colgroup>
             <thead>
                 <tr>
@@ -125,6 +138,9 @@
                     <th>المورد</th>
                     <th>الصنف</th>
                     <th>الكمية</th>
+                    @if ($hasReturns)
+                        <th>المرتجع</th>
+                    @endif
                     <th>سعر الشراء</th>
                     <th>نسبة الربح</th>
                     <th>إجمالي الربح</th>
@@ -138,19 +154,24 @@
                         <td>{{ $loop->iteration }}</td>
                         <td>{{ $line->supplierName() }}</td>
                         <td class="item">{{ $line->item->name ?? '—' }}</td>
-                        <td>@money($line->remainingQuantity())</td>
+                        <td>{{ \App\Support\Money::quantity($line->quantity) }}</td>
+                        @if ($hasReturns)
+                            <td>{{ $line->returnedQuantity() > 0 ? \App\Support\Money::quantity($line->returnedQuantity()) : '—' }}</td>
+                        @endif
                         <td>@money($line->unit_cost)</td>
                         <td>{{ \App\Support\Money::format($line->profit_percent) }}%</td>
                         <td class="profit">@money($line->netLineProfit())</td>
-                        <td>@money($line->netLineCost())</td>
-                        <td>@money($line->netLineAfter())</td>
+                        <td>@money($line->line_cost)</td>
+                        <td>@money($line->line_after_profit)</td>
                     </tr>
                 @endforeach
             </tbody>
         </table>
 
+        @include('invoices.partials.return-notice', ['print' => true])
+
         @if ((float) $invoice->credit_applied > 0)
-            <p class="note fw-bold">خصم رصيد مرتجع: @money($invoice->credit_applied) من أصناف @money($invoice->goodsCost()) — صافي الفاتورة @money($invoice->total_cost)</p>
+            <p class="note fw-bold">خصم رصيد مرتجع سابق: @money($invoice->credit_applied) — صافي الفاتورة @money($invoice->total_cost)</p>
         @endif
 
         <div class="sums">

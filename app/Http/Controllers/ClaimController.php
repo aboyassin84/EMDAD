@@ -301,7 +301,7 @@ class ClaimController extends Controller
 
     public function show(FinancialClaim $claim): View
     {
-        $claim->load(['project', 'invoices.invoice.project', 'invoices.invoice.supplier', 'invoices.invoice.items.supplier', 'purchaseInvoice', 'suppliers.supplier', 'expenses.expense', 'attachments.supplier', 'creator', 'deposit', 'relatedClaim', 'purchaseInvoice.attachments']);
+        $claim->load(['project', 'invoices.invoice.project', 'invoices.invoice.supplier', 'invoices.invoice.items.supplier', 'purchaseInvoice.returns', 'suppliers.supplier', 'expenses.expense', 'attachments.supplier', 'creator', 'deposit', 'relatedClaim', 'purchaseInvoice.attachments']);
         $suppliers = $claim->canAddSuppliers()
             ? Supplier::with('returns')->orderBy('name')->get()
             : collect();
@@ -321,7 +321,7 @@ class ClaimController extends Controller
 
     public function documents(FinancialClaim $claim): View
     {
-        $claim->load(['project', 'suppliers.supplier', 'attachments.supplier', 'purchaseInvoice.attachments']);
+        $claim->load(['project', 'suppliers.supplier', 'attachments.supplier', 'purchaseInvoice.attachments', 'purchaseInvoice.returns']);
         $gaps = $claim->attachmentGaps();
 
         return view('claims.documents', compact('claim', 'gaps'));
@@ -435,7 +435,7 @@ class ClaimController extends Controller
         ]);
 
         $kind = $request->input('kind', 'transfer');
-        if (! in_array($kind, ['transfer', 'signed_handover', 'original_claim', 'invoice_copy'], true)) {
+        if (! in_array($kind, ['transfer', 'signed_handover', 'signed_return_handover', 'original_claim', 'invoice_copy'], true)) {
             $kind = 'transfer';
         }
 
@@ -474,12 +474,20 @@ class ClaimController extends Controller
 
         DB::transaction(function () use ($claim, $data) {
             $keep = [];
+            $currentCredits = $claim->suppliers
+                ->groupBy('supplier_id')
+                ->map(fn ($rows) => (float) $rows->sum('credit_applied'));
+            $remaining = [];
             foreach ($data['supplier_lines'] as $line) {
                 $supplier = Supplier::findOrFail($line['supplier_id']);
                 $row = ! empty($line['id'])
                     ? $claim->suppliers()->whereKey($line['id'])->first()
                     : null;
-                $payload = $this->supplierLinePayload($supplier, $line, $row);
+                if (! array_key_exists($supplier->id, $remaining)) {
+                    $remaining[$supplier->id] = $supplier->creditBalance() + ($currentCredits[$supplier->id] ?? 0);
+                }
+                $payload = $this->supplierLinePayload($supplier, $line, $row, $remaining[$supplier->id]);
+                $remaining[$supplier->id] = max(0, $remaining[$supplier->id] - (float) $payload['credit_applied']);
                 if ($row) {
                     $row->update($payload);
                     $keep[] = $row->id;
@@ -681,6 +689,8 @@ class ClaimController extends Controller
     private function supplierLinePayload(Supplier $supplier, array $line, $existing = null, ?float $remainingCredit = null): array
     {
         $amount = (float) $line['amount'];
+        $credit = min(max(0, (float) ($remainingCredit ?? 0)), $amount);
+
         return [
             'supplier_id' => $supplier->id,
             'supplier_name' => $supplier->name,
@@ -689,7 +699,7 @@ class ClaimController extends Controller
             'account_number' => $supplier->account_number,
             'description' => $line['description'] ?? null,
             'amount' => $amount,
-            'credit_applied' => 0,
+            'credit_applied' => round($credit, 3),
         ];
     }
 

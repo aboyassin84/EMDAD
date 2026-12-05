@@ -14,6 +14,9 @@
                 @endif
             @endcan
             <a href="{{ route('invoices.handover', $invoice) }}" target="_blank" class="btn btn-outline-warning btn-sm">محضر التسليم والاستلام</a>
+            @if ($invoice->hasReturns())
+                <a href="{{ route('invoices.return-handover', $invoice) }}" target="_blank" class="btn btn-outline-danger btn-sm">محضر استلام المرتجع</a>
+            @endif
             @can('تعديل')
                 @if ($invoice->isPaid())
                     <span class="badge bg-secondary">مسددة — غير قابلة للتعديل</span>
@@ -32,7 +35,7 @@
         </div>
         @if ($invoice->mismatchesClaim())
             <div class="alert alert-warning fw-bold">
-                تنبيه: إجمالي الموردين في المطالبة (@money($invoice->claim->supplierTotal())) غير مساوٍ لإجمالي الفاتورة الأصلي (@money($invoice->total_cost)).
+                تنبيه: أصل أصناف الفاتورة (@money($invoice->originalGoodsCost())) غير مساوٍ لأصل مبالغ الموردين في المطالبة (@money($invoice->claim->originalSupplierTotal())).
             </div>
         @endif
     @endif
@@ -73,9 +76,10 @@
         </div>
     </div>
 
+    @include('invoices.partials.return-notice')
     @if ((float) $invoice->credit_applied > 0)
         <div class="alert alert-warning fw-bold">
-            تم خصم رصيد مرتجع @money($invoice->credit_applied) من أصناف الفاتورة @money($invoice->goodsCost()). إجمالي الفاتورة @money($invoice->total_cost).
+            تم خصم رصيد مرتجع @money($invoice->credit_applied) من أصل الأصناف @money($invoice->originalGoodsCost()). إجمالي الفاتورة @money($invoice->total_cost).
         </div>
     @endif
     <div class="row g-3 mb-3">

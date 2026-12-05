@@ -46,6 +46,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/invoices/{invoice}/print', [PurchaseInvoiceController::class, 'print'])->name('invoices.print');
     Route::get('/invoices/{invoice}/handover', [PurchaseInvoiceController::class, 'handover'])->name('invoices.handover');
+    Route::get('/invoices/{invoice}/return-handover', [PurchaseInvoiceController::class, 'returnHandover'])->name('invoices.return-handover');
     Route::post('/invoices/{invoice}/returns', [PurchaseInvoiceController::class, 'storeReturn'])->name('invoices.returns.store');
     Route::delete('/invoices/{invoice}/attachments/{attachment}', [PurchaseInvoiceController::class, 'destroyAttachment'])->name('invoices.attachments.destroy');
     Route::get('/invoices/{invoice}/attachments/{attachment}', [PurchaseInvoiceController::class, 'downloadAttachment'])->name('invoices.attachments.download');

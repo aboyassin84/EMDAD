@@ -43,9 +43,31 @@ class Supplier extends Model
 
     public function creditBalance(): float
     {
-        $returned = (float) $this->returns()->sum('amount');
-        $applied = (float) $this->claimLines()->sum('credit_applied');
+        $returned = $this->relationLoaded('returns')
+            ? (float) $this->returns->sum('amount')
+            : (float) $this->returns()->sum('amount');
 
-        return round($returned - $applied, 3);
+        if ($returned <= 0) {
+            return 0.0;
+        }
+
+        $sourceInvoiceIds = $this->relationLoaded('returns')
+            ? $this->returns->pluck('purchase_invoice_id')->filter()->unique()->values()
+            : $this->returns()->pluck('purchase_invoice_id')->filter()->unique()->values();
+
+        $sourceClaimIds = $sourceInvoiceIds->isEmpty()
+            ? collect()
+            : PurchaseInvoice::query()
+                ->whereIn('id', $sourceInvoiceIds)
+                ->whereNotNull('financial_claim_id')
+                ->pluck('financial_claim_id');
+
+        $appliedQuery = $this->claimLines();
+        if ($sourceClaimIds->isNotEmpty()) {
+            $appliedQuery->whereNotIn('financial_claim_id', $sourceClaimIds);
+        }
+        $applied = (float) $appliedQuery->sum('credit_applied');
+
+        return round(max(0, $returned - $applied), 3);
     }
 }
