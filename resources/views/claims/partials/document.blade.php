@@ -108,6 +108,14 @@
                             </tr>
                         @endforeach
                     </tbody>
+                    @if ($claim->expenses->count() > 1)
+                        <tfoot>
+                            <tr>
+                                <td colspan="5">إجمالي المصروفات ({{ $claim->expenses->count() }})</td>
+                                <td>@money($claim->expenseTotal())</td>
+                            </tr>
+                        </tfoot>
+                    @endif
                 </table>
             @endif
         @elseif ($claim->isExpenses())
@@ -147,6 +155,17 @@
                 </tr>
             @endforeach
         </tbody>
+        @if ($claim->expenses->count() > 1)
+            <tfoot>
+                <tr>
+                    <td colspan="7">إجمالي المصروفات ({{ $claim->expenses->count() }})</td>
+                    <td>@money($claim->expenseTotal())</td>
+                    <td></td>
+                    <td>@money($claim->expenses->sum(fn ($row) => (float) $row->frozen_profit))</td>
+                    <td>@money($claim->expenses->sum(fn ($row) => (float) $row->frozen_after))</td>
+                </tr>
+            </tfoot>
+        @endif
     </table>
 @elseif (! $claim->isFunding())
     <table class="lines">

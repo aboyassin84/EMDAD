@@ -59,11 +59,13 @@ class ClaimController extends Controller
         if ($type === 'funding') {
             $data = $request->validate([
                 'claim_date' => ['required', 'date'],
+                'project_id' => ['required', 'exists:projects,id'],
                 'notes' => ['nullable', 'string'],
                 'amount' => ['required', 'numeric', 'min:0.001'],
                 'settle_now' => ['nullable', 'boolean'],
                 ...SecureUpload::rules(),
             ], [
+                'project_id.required' => 'المشروع مطلوب.',
                 'amount.required' => 'مبلغ التمويل مطلوب.',
             ]);
 
@@ -72,6 +74,7 @@ class ClaimController extends Controller
                 $claim = FinancialClaim::create([
                     'number' => FinancialClaim::nextNumber(),
                     'type' => 'funding',
+                    'project_id' => $data['project_id'],
                     'claim_date' => $data['claim_date'],
                     'notes' => $data['notes'] ?? null,
                     'status' => 'issued',
@@ -232,12 +235,14 @@ class ClaimController extends Controller
 
         $data = $request->validate([
             'claim_date' => ['required', 'date'],
+            'project_id' => ['required', 'exists:projects,id'],
             'notes' => ['nullable', 'string'],
             'invoice_ids' => ['required', 'array', 'min:1'],
             'invoice_ids.*' => ['exists:purchase_invoices,id'],
             'settle_now' => ['nullable', 'boolean'],
             ...SecureUpload::rules(),
         ], [
+            'project_id.required' => 'المشروع مطلوب.',
             'invoice_ids.required' => 'اختر فاتورة واحدة على الأقل.',
         ]);
 
@@ -251,6 +256,7 @@ class ClaimController extends Controller
             $claim = FinancialClaim::create([
                 'number' => FinancialClaim::nextNumber(),
                 'type' => 'invoices',
+                'project_id' => $data['project_id'],
                 'claim_date' => $data['claim_date'],
                 'notes' => $data['notes'] ?? null,
                 'status' => $request->boolean('settle_now') ? 'settled' : 'issued',

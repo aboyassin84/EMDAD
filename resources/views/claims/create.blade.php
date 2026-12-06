@@ -61,8 +61,8 @@
                 <input type="date" name="claim_date" class="form-control" value="{{ old('claim_date', now()->toDateString()) }}" required>
             </div>
             <div class="col-md-4" id="projectField">
-                <label class="form-label">المشروع</label>
-                <select name="project_id" class="form-select" id="claimProject">
+                <label class="form-label">المشروع <span class="text-danger">*</span></label>
+                <select name="project_id" class="form-select" id="claimProject" required>
                     <option value="">اختر المشروع</option>
                     @foreach ($projects as $project)
                         <option value="{{ $project->id }}" @selected(old('project_id') == $project->id)>{{ $project->name }}</option>
@@ -79,7 +79,7 @@
             <div class="alert alert-dark" id="claimSuppliersHint">
                 أدخل لكل مورد <strong>أصل مبلغ الفاتورة/العرض</strong>. إن كان له مرتجع غير مسوّى يُخصم تلقائياً ويظهر الصافي للتحويل. الأصناف تُدخل لاحقاً في الفاتورة بسعر الشراء الكامل.
             </div>
-            <div class="alert alert-warning fw-bold d-none" id="claimProjectFirst">اختر المشروع أولاً ثم أضف الموردين.</div>
+            <div class="alert alert-warning fw-bold d-none" id="claimProjectFirst">اختر المشروع أولاً حتى تُسجَّل المطالبة ومصروفاتها على حسابه.</div>
             <div class="emdad-panel mb-3">
                 <div class="emdad-panel-head d-flex justify-content-between align-items-center">
                     <span>موردو المطالبة</span>
@@ -304,8 +304,8 @@ function toggleClaimType(){
     fundingPane.classList.toggle('d-none', type !== 'funding');
     const project = document.getElementById('claimProject');
     const projectWrap = document.getElementById('projectField');
-    if (project) project.required = type === 'suppliers';
-    if (projectWrap) projectWrap.classList.toggle('d-none', type !== 'suppliers');
+    if (project) project.required = true;
+    if (projectWrap) projectWrap.classList.remove('d-none');
     document.getElementById('settleNowLabel').textContent = type === 'funding'
         ? 'تسجيل الاستلام الآن وإيداع مبلغ التمويل في الخزينة'
         : 'تسجيل الاستلام الآن وإيداع المبلغ الفعلي في الخزينة';
@@ -382,15 +382,17 @@ function toggleClaimType(){
     }
     window.syncClaimProjectLock = function () {
         const type = claimType();
-        const ready = type !== 'suppliers' || projectReady();
+        const ready = projectReady();
         const pane = document.getElementById('suppliersPane');
         pane.classList.toggle('is-locked', type === 'suppliers' && !ready);
-        document.getElementById('claimProjectFirst').classList.toggle('d-none', type !== 'suppliers' || ready);
+        document.getElementById('claimProjectFirst').classList.toggle('d-none', ready);
         document.getElementById('claimSuppliersHint').classList.toggle('d-none', type === 'suppliers' && !ready);
         ['addClaimSupplier', 'openClaimSupplierModal'].forEach(function (id) {
             const btn = document.getElementById(id);
             if (btn) btn.disabled = type === 'suppliers' && !ready;
         });
+        const addExpBtn = document.querySelector('[data-bs-target="#claimExpenseModal"]');
+        if (addExpBtn) addExpBtn.disabled = !ready;
         document.querySelectorAll('#claimSuppliersBody .claim-supplier, #claimSuppliersBody .claim-amt, #claimSuppliersBody [name*="[description]"]').forEach(function (el) {
             el.disabled = type !== 'suppliers' || !ready;
             if (window.jQuery && el.classList.contains('claim-supplier')) {
