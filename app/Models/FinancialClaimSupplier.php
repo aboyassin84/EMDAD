@@ -16,16 +16,24 @@ class FinancialClaimSupplier extends Model
         'description',
         'amount',
         'credit_applied',
+        'is_completion',
+        'supplier_shortfall_id',
     ];
 
     protected $casts = [
         'amount' => 'decimal:3',
         'credit_applied' => 'decimal:3',
+        'is_completion' => 'boolean',
     ];
 
     public function netAmount(): float
     {
         return round(max(0, (float) $this->amount - (float) $this->credit_applied), 3);
+    }
+
+    public function isCompletion(): bool
+    {
+        return (bool) $this->is_completion;
     }
 
     public function claim()
@@ -36,5 +44,10 @@ class FinancialClaimSupplier extends Model
     public function supplier()
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    public function shortfall()
+    {
+        return $this->belongsTo(SupplierShortfall::class, 'supplier_shortfall_id');
     }
 }

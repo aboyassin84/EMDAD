@@ -50,6 +50,33 @@ class PurchaseInvoiceItem extends Model
         return $this->hasMany(SupplierReturn::class, 'purchase_invoice_item_id');
     }
 
+    public function handoverLines()
+    {
+        return $this->hasMany(InvoiceHandoverItem::class, 'purchase_invoice_item_id');
+    }
+
+    public function isDelivered(): bool
+    {
+        if ($this->relationLoaded('handoverLines') && $this->handoverLines->isNotEmpty()) {
+            return true;
+        }
+
+        if (! $this->relationLoaded('handoverLines') && $this->handoverLines()->exists()) {
+            return true;
+        }
+
+        $invoice = $this->invoice;
+        if (! $invoice) {
+            return false;
+        }
+
+        if ($invoice->relationLoaded('handovers') && $invoice->handovers->isNotEmpty()) {
+            return false;
+        }
+
+        return (bool) $invoice->handed_over_at;
+    }
+
     public function returnedQuantity(): float
     {
         if ($this->relationLoaded('returns')) {
@@ -85,7 +112,7 @@ class PurchaseInvoiceItem extends Model
             ? (float) $this->returns->sum('quantity')
             : $this->returnedQuantity();
 
-        if ($this->invoice?->isHandedOver()) {
+        if ($this->isDelivered()) {
             return max(0, $returned);
         }
 
@@ -94,7 +121,7 @@ class PurchaseInvoiceItem extends Model
 
     public function stockStatus(): string
     {
-        if ($this->invoice?->isHandedOver()) {
+        if ($this->isDelivered()) {
             return 'مرتجع';
         }
 

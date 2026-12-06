@@ -14,6 +14,7 @@ class Attachment extends Model
         'size',
         'kind',
         'supplier_id',
+        'invoice_handover_id',
         'uploaded_by',
     ];
 
@@ -30,6 +31,11 @@ class Attachment extends Model
     public function supplier()
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    public function handover()
+    {
+        return $this->belongsTo(InvoiceHandover::class, 'invoice_handover_id');
     }
 
     public function kindLabel(): string

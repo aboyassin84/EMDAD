@@ -939,7 +939,7 @@ table.dataTable tbody tr:nth-child(even) td,
 .doc-files { display: flex; flex-wrap: wrap; gap: 8px; }
 .doc-empty { color: #8a7a52; font-size: 13px; font-weight: 700; }
 .doc-file {
-    width: 92px;
+    width: 118px;
     text-align: center;
     background: #fff;
     border: 1px solid #ead9a6;

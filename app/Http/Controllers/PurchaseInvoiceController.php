@@ -6,6 +6,7 @@ use App\Models\Attachment;
 use App\Models\FinancialClaim;
 use App\Models\Item;
 use App\Models\Project;
+use App\Models\InvoiceHandover;
 use App\Models\PurchaseInvoice;
 use App\Models\PurchaseInvoiceItem;
 use App\Models\Supplier;
@@ -56,6 +57,7 @@ class PurchaseInvoiceController extends Controller
                 ->where('type', 'suppliers')
                 ->where('status', 'settled')
                 ->whereDoesntHave('purchaseInvoice')
+                ->whereHas('suppliers', fn ($query) => $query->where('is_completion', false))
                 ->with(['suppliers', 'project'])
                 ->latest('claim_date')
                 ->latest('id')
@@ -99,6 +101,11 @@ class PurchaseInvoiceController extends Controller
                 ->with('error', 'هذه المطالبة مرتبطة بفاتورة بالفعل.');
         }
 
+        if (! $claim->needsPurchaseInvoice()) {
+            return redirect()->route('claims.show', $claim)
+                ->with('error', 'هذه المطالبة استكمال فرق سعر ولا تحتاج فاتورة أصناف أو محضر تسليم.');
+        }
+
         return view('invoices.form', array_merge($this->formData(), [
             'claim' => $claim,
         ]));
@@ -112,7 +119,7 @@ class PurchaseInvoiceController extends Controller
 
         $claim = FinancialClaim::with(['purchaseInvoice', 'suppliers'])->findOrFail($data['financial_claim_id']);
 
-        if (! $claim->isSuppliers() || $claim->purchaseInvoice) {
+        if (! $claim->isSuppliers() || $claim->purchaseInvoice || ! $claim->needsPurchaseInvoice()) {
             return back()->with('error', 'لا يمكن ربط الفاتورة بهذه المطالبة.')->withInput();
         }
 
@@ -134,21 +141,28 @@ class PurchaseInvoiceController extends Controller
             ]);
 
             $this->syncLines($invoice, $data['lines']);
+            if ($request->boolean('defer_shortfalls')) {
+                $invoice->recordSupplierShortfalls();
+            }
             SecureUpload::storeMany($request->file('attachments'), 'invoices/'.$invoice->id, $invoice);
             $this->storeSupplierFiles($request, $invoice);
 
             return $invoice;
         });
 
-        $invoice->load('claim');
+        $invoice->load(['claim', 'shortfalls.supplier']);
         $message = 'تم إصدار فاتورة الشراء '.$invoice->number.' وربطها بالمطالبة '.$claim->number.'.';
+        if ($invoice->shortfalls->isNotEmpty()) {
+            $bits = $invoice->shortfalls->map(fn ($gap) => ($gap->supplier?->name ?? 'مورد').' '.number_format((float) $gap->amount, 3, '.', ''));
+            $message .= ' فُتح استكمال لاحق: '.$bits->implode('، ').'.';
+        }
 
         return redirect()->route('invoices.show', $invoice)->with('success', $message);
     }
 
     public function show(PurchaseInvoice $invoice): View
     {
-        $invoice->load(['project', 'supplier', 'claim.suppliers', 'items.item.category', 'items.supplier', 'items.returns', 'returns.item', 'returns.invoiceItem.item', 'returns.supplier', 'attachments.supplier', 'creator']);
+        $invoice->load(['project', 'supplier', 'claim.suppliers', 'shortfalls.supplier', 'handovers.items', 'items.item.category', 'items.supplier', 'items.returns', 'items.handoverLines', 'returns.item', 'returns.invoiceItem.item', 'returns.supplier', 'attachments.supplier', 'creator']);
 
         return view('invoices.show', compact('invoice'));
     }
@@ -213,12 +227,88 @@ class PurchaseInvoiceController extends Controller
         return view('invoices.print', compact('invoice'));
     }
 
+    public function pendingHandovers(): View
+    {
+        $invoices = PurchaseInvoice::query()
+            ->with(['project', 'claim', 'items.item', 'items.supplier', 'items.handoverLines', 'handovers'])
+            ->whereHas('items')
+            ->where(function ($query) {
+                $query->where(function ($fresh) {
+                    $fresh->whereNull('handed_over_at')->whereDoesntHave('handovers');
+                })->orWhere(function ($partial) {
+                    $partial->whereHas('handovers')
+                        ->whereHas('items', fn ($items) => $items->whereDoesntHave('handoverLines'));
+                });
+            })
+            ->latest('invoice_date')
+            ->latest('id')
+            ->get()
+            ->filter(fn ($invoice) => $invoice->hasPendingHandover())
+            ->values();
+
+        return view('invoices.pending-handovers', compact('invoices'));
+    }
+
     public function handover(PurchaseInvoice $invoice): View
     {
-        $invoice->markHandedOver();
-        $invoice->load(['project', 'items.item.category']);
+        $invoice->load(['project', 'claim', 'handovers.items.item', 'handovers.items.supplier', 'items.item.category', 'items.supplier', 'items.handoverLines']);
+        $pending = $invoice->unbatchedHandoverItems();
+        $groups = $pending->groupBy(fn ($line) => $line->supplier_id ?: 0);
 
-        return view('invoices.handover', compact('invoice'));
+        return view('invoices.handover-pick', compact('invoice', 'pending', 'groups'));
+    }
+
+    public function storeHandover(Request $request, PurchaseInvoice $invoice): RedirectResponse
+    {
+        $data = $request->validate([
+            'item_ids' => ['required', 'array', 'min:1'],
+            'item_ids.*' => ['integer', 'exists:purchase_invoice_items,id'],
+        ], [
+            'item_ids.required' => 'حدّد صنفاً واحداً على الأقل لهذا المحضر.',
+            'item_ids.min' => 'حدّد صنفاً واحداً على الأقل لهذا المحضر.',
+        ]);
+
+        $invoice->load(['items.handoverLines', 'handovers']);
+        $pendingIds = $invoice->unbatchedHandoverItems()->pluck('id')->map(fn ($id) => (int) $id);
+        $chosen = collect($data['item_ids'])->map(fn ($id) => (int) $id)->unique()->values();
+        $invalid = $chosen->diff($pendingIds);
+        if ($invalid->isNotEmpty()) {
+            return back()->with('error', 'بعض الأصناف المحددة ليست من المتبقّي على هذه الفاتورة.')->withInput();
+        }
+
+        $handover = DB::transaction(function () use ($invoice, $chosen) {
+            $sequence = ((int) $invoice->handovers()->max('sequence')) + 1;
+            $handover = InvoiceHandover::create([
+                'purchase_invoice_id' => $invoice->id,
+                'sequence' => $sequence,
+                'printed_at' => now(),
+                'created_by' => auth()->id(),
+            ]);
+            foreach ($chosen as $itemId) {
+                $handover->lines()->create(['purchase_invoice_item_id' => $itemId]);
+            }
+            $invoice->refresh()->load(['items.handoverLines', 'handovers']);
+            if (! $invoice->hasPendingHandover()) {
+                $invoice->markHandedOver();
+            }
+
+            return $handover;
+        });
+
+        return redirect()->route('invoices.handovers.show', [$invoice, $handover]);
+    }
+
+    public function showHandover(PurchaseInvoice $invoice, InvoiceHandover $handover): View
+    {
+        abort_unless((int) $handover->purchase_invoice_id === (int) $invoice->id, 404);
+        $invoice->load(['project', 'items.item.category', 'items.handoverLines']);
+        $handover->load(['items.item.category', 'items.supplier']);
+
+        return view('invoices.handover', [
+            'invoice' => $invoice,
+            'handover' => $handover,
+            'handoverItems' => $handover->items,
+        ]);
     }
 
     public function returnHandover(PurchaseInvoice $invoice): View|RedirectResponse
@@ -339,6 +429,7 @@ class PurchaseInvoiceController extends Controller
             'lines.*.quantity' => ['required', 'numeric', 'min:0.001'],
             'lines.*.unit_cost' => ['required', 'numeric', 'min:0'],
             'lines.*.profit_percent' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'defer_shortfalls' => ['nullable', 'boolean'],
             'supplier_files' => ['nullable', 'array'],
             'supplier_files.*' => ['nullable', 'array'],
             'supplier_files.*.invoice' => ['nullable', 'array', 'max:'.SecureUpload::MAX_FILES],

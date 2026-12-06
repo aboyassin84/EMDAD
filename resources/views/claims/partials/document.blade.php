@@ -59,11 +59,11 @@
             @foreach ($claim->suppliers as $row)
                 <tr>
                     <td>{{ $loop->iteration }}</td>
-                    <td>{{ $row->supplier_name }}</td>
+                    <td>{{ $row->supplier_name }}@if ($row->isCompletion()) — استكمال فرق سعر@endif</td>
                     <td>{{ $row->bank_name ?: '—' }}</td>
                     <td>{{ $row->account_number ?: '—' }}</td>
                     <td>{{ $row->beneficiary_name ?: '—' }}</td>
-                    <td>{{ $row->description ?: '—' }}</td>
+                    <td>{{ $row->description ?: ($row->isCompletion() ? 'استكمال فرق سعر سابق' : '—') }}</td>
                     @if ($showCredit)
                         <td>@money($row->amount)</td>
                         <td>{{ (float) $row->credit_applied > 0 ? \App\Support\Money::format($row->credit_applied) : '—' }}</td>

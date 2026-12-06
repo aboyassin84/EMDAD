@@ -68,8 +68,52 @@ class PurchaseInvoice extends Model
         }
 
         $this->claim->loadMissing('suppliers');
+        $this->loadMissing('shortfalls');
 
-        return $this->originalGoodsCost() !== Money::round($this->claim->originalSupplierTotal());
+        $expected = Money::round($this->claim->goodsSupplierTotal() + (float) $this->shortfalls->sum('amount'));
+
+        return $this->originalGoodsCost() !== $expected;
+    }
+
+    public function shortfalls()
+    {
+        return $this->hasMany(SupplierShortfall::class, 'source_invoice_id');
+    }
+
+    public function recordSupplierShortfalls(): void
+    {
+        $claim = $this->claim;
+        if (! $claim) {
+            return;
+        }
+
+        $this->loadMissing(['items', 'claim.suppliers']);
+        $this->shortfalls()->delete();
+
+        $claimed = $claim->suppliers
+            ->reject(fn ($row) => $row->isCompletion())
+            ->groupBy('supplier_id')
+            ->map(fn ($rows) => Money::round($rows->sum(fn ($row) => (float) $row->amount)));
+
+        foreach ($this->items->groupBy(fn ($line) => (int) $line->supplier_id) as $supplierId => $lines) {
+            if ($supplierId < 1) {
+                continue;
+            }
+            $goods = Money::round($lines->sum(fn ($line) => (float) $line->line_cost));
+            $paid = (float) ($claimed[$supplierId] ?? 0);
+            $gap = Money::round($goods - $paid);
+            if ($gap <= 0.0005) {
+                continue;
+            }
+
+            SupplierShortfall::create([
+                'supplier_id' => $supplierId,
+                'source_claim_id' => $claim->id,
+                'source_invoice_id' => $this->id,
+                'amount' => $gap,
+                'notes' => 'فرق سعر حقيقي عن مبلغ المطالبة '.$claim->number,
+            ]);
+        }
     }
 
     public function items()
@@ -160,22 +204,42 @@ class PurchaseInvoice extends Model
         return $this->payment_status === 'paid';
     }
 
+    public function handovers()
+    {
+        return $this->hasMany(InvoiceHandover::class)->orderBy('sequence');
+    }
+
+    public function unbatchedHandoverItems()
+    {
+        $this->loadMissing(['items.item', 'items.supplier', 'items.handoverLines', 'handovers']);
+
+        return $this->items->filter(fn ($line) => $line->handoverLines->isEmpty())->values();
+    }
+
+    public function hasLegacyFullHandover(): bool
+    {
+        $this->loadMissing('handovers');
+
+        return (bool) $this->handed_over_at && $this->handovers->isEmpty();
+    }
+
+    public function pendingHandoverItems()
+    {
+        if ($this->hasLegacyFullHandover()) {
+            return collect();
+        }
+
+        return $this->unbatchedHandoverItems();
+    }
+
+    public function hasPendingHandover(): bool
+    {
+        return $this->pendingHandoverItems()->isNotEmpty();
+    }
+
     public function isHandedOver(): bool
     {
-        if ($this->handed_over_at) {
-            return true;
-        }
-
-        $claim = $this->claim;
-        if (! $claim) {
-            return false;
-        }
-
-        if ($claim->relationLoaded('attachments')) {
-            return $claim->attachments->contains(fn ($file) => $file->kind === 'signed_handover');
-        }
-
-        return $claim->attachments()->where('kind', 'signed_handover')->exists();
+        return ! $this->hasPendingHandover();
     }
 
     public function markHandedOver(): void

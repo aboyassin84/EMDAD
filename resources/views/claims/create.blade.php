@@ -171,7 +171,7 @@
                     <select name="supplier_lines[__i__][supplier_id]" class="form-select claim-supplier" required>
                         <option value="">اختر المورد</option>
                         @foreach ($suppliers as $supplier)
-                            <option value="{{ $supplier->id }}" data-bank="{{ $supplier->bank_name }}" data-account="{{ $supplier->account_number }}" data-beneficiary="{{ $supplier->beneficiary_name }}" data-credit="{{ $supplier->creditBalance() }}">{{ $supplier->name }}{{ $supplier->creditBalance() > 0 ? ' (رصيد '.$supplier->creditBalance().')' : '' }}</option>
+                            <option value="{{ $supplier->id }}" data-bank="{{ $supplier->bank_name }}" data-account="{{ $supplier->account_number }}" data-beneficiary="{{ $supplier->beneficiary_name }}" data-credit="{{ $supplier->creditBalance() }}" data-shortfall="{{ $supplier->shortfallBalance() }}">{{ $supplier->name }}{{ $supplier->shortfallBalance() > 0 ? ' (استكمال '.$supplier->shortfallBalance().')' : '' }}{{ $supplier->creditBalance() > 0 ? ' (رصيد '.$supplier->creditBalance().')' : '' }}</option>
                         @endforeach
                     </select>
                 </td>
@@ -181,6 +181,12 @@
                 <td>
                     <input type="text" name="supplier_lines[__i__][description]" class="form-control" placeholder="عرض / أصناف">
                     <div class="small text-warning fw-bold mt-1 claim-credit-note d-none"></div>
+                    <div class="small text-info fw-bold mt-1 claim-shortfall-note d-none"></div>
+                    <label class="form-check mt-1 claim-completion-wrap d-none">
+                        <input type="hidden" name="supplier_lines[__i__][is_completion]" value="0">
+                        <input type="checkbox" class="form-check-input claim-completion" name="supplier_lines[__i__][is_completion]" value="1">
+                        <span class="form-check-label">استكمال الفرق السابق</span>
+                    </label>
                 </td>
                 <td>
                     <input type="number" step="0.001" min="0.001" name="supplier_lines[__i__][amount]" class="form-control claim-amt" required placeholder="أصل الفاتورة">
@@ -330,6 +336,9 @@ function toggleClaimType(){
     if (window.emdadSupplierCredit) {
         window.emdadSupplierCredit.map = @json($suppliers->mapWithKeys(fn ($supplier) => [(string) $supplier->id => $supplier->creditBalance()]));
     }
+    if (window.emdadSupplierShortfall) {
+        window.emdadSupplierShortfall.map = @json($suppliers->mapWithKeys(fn ($supplier) => [(string) $supplier->id => $supplier->shortfallBalance()]));
+    }
     const url = new URL(window.location.href);
     const startFresh = url.searchParams.get('fresh') === '1';
     if (startFresh && window.emdadDraft) {
@@ -348,14 +357,23 @@ function toggleClaimType(){
         }
         sel.addEventListener('change', function () {
             fillBank();
+            if (window.emdadSupplierShortfall) window.emdadSupplierShortfall.applyRow(row, true);
             if (window.emdadSupplierCredit) window.emdadSupplierCredit.notify(row);
             sumSuppliers();
         });
         if (window.jQuery) jQuery(sel).on('change', function () {
             fillBank();
+            if (window.emdadSupplierShortfall) window.emdadSupplierShortfall.applyRow(row, true);
             if (window.emdadSupplierCredit) window.emdadSupplierCredit.notify(row);
             sumSuppliers();
         });
+        const completion = row.querySelector('.claim-completion');
+        if (completion) {
+            completion.addEventListener('change', function () {
+                if (window.emdadSupplierShortfall) window.emdadSupplierShortfall.applyRow(row, completion.checked);
+                sumSuppliers();
+            });
+        }
         row.querySelector('.claim-amt').addEventListener('input', sumSuppliers);
         row.querySelector('.cs-remove').addEventListener('click', function(){ row.remove(); sumSuppliers(); });
         if (window.enhanceSelects) window.enhanceSelects(row);

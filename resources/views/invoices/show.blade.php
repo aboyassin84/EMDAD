@@ -13,7 +13,7 @@
                     <a href="{{ route('claims.documents', $invoice->claim) }}" class="btn btn-outline-light btn-sm">مستندات المطالبة</a>
                 @endif
             @endcan
-            <a href="{{ route('invoices.handover', $invoice) }}" target="_blank" class="btn btn-outline-warning btn-sm">محضر التسليم والاستلام</a>
+            <a href="{{ route('invoices.handover', $invoice) }}" class="btn btn-outline-warning btn-sm">محضر التسليم والاستلام</a>
             @if ($invoice->hasReturns())
                 <a href="{{ route('invoices.return-handover', $invoice) }}" target="_blank" class="btn btn-outline-danger btn-sm">محضر استلام المرتجع</a>
             @endif
@@ -33,9 +33,16 @@
             <div>مرتبطة بالمطالبة <a href="{{ route('claims.show', $invoice->claim) }}" class="text-warning fw-bold">{{ $invoice->claim->number }}</a> بقيمة @money($invoice->claim->total_cost)</div>
             <a href="{{ route('claims.show', $invoice->claim) }}" class="btn btn-sm btn-outline-light">عرض المطالبة</a>
         </div>
-        @if ($invoice->mismatchesClaim())
+        @if ($invoice->shortfalls->isNotEmpty())
+            <div class="alert alert-info fw-bold">
+                تم حفظ فرق السعر كاستكمال لمطالبة قادمة:
+                @foreach ($invoice->shortfalls as $gap)
+                    {{ $gap->supplier?->name ?? 'مورد' }} @money($gap->amount){{ $loop->last ? '' : '، ' }}
+                @endforeach
+            </div>
+        @elseif ($invoice->mismatchesClaim())
             <div class="alert alert-warning fw-bold">
-                تنبيه: أصل أصناف الفاتورة (@money($invoice->originalGoodsCost())) غير مساوٍ لأصل مبالغ الموردين في المطالبة (@money($invoice->claim->originalSupplierTotal())).
+                تنبيه: أصل أصناف الفاتورة (@money($invoice->originalGoodsCost())) غير مساوٍ لأصل مبالغ توريد الموردين في المطالبة (@money($invoice->claim->goodsSupplierTotal())).
             </div>
         @endif
     @endif
@@ -75,6 +82,33 @@
             </div>
         </div>
     </div>
+
+    @if ($invoice->relationLoaded('handovers') ? $invoice->handovers->isNotEmpty() || $invoice->hasPendingHandover() || $invoice->hasLegacyFullHandover() : true)
+        <div class="emdad-panel mb-3">
+            <div class="emdad-panel-head">محاضر التسليم</div>
+            <div class="p-3">
+                @if ($invoice->handovers->isNotEmpty())
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        @foreach ($invoice->handovers as $row)
+                            <a class="btn btn-sm btn-outline-dark" href="{{ route('invoices.handovers.show', [$invoice, $row]) }}" target="_blank">{{ $row->label() }} ({{ $row->items->count() }})</a>
+                        @endforeach
+                    </div>
+                @endif
+                @php $unbatched = $invoice->unbatchedHandoverItems(); @endphp
+                @if ($invoice->hasLegacyFullHandover())
+                    <div class="alert alert-warning fw-bold mb-2">
+                        فاتورة قديمة: المحضر السابق كان يطبع كل الأصناف، لذلك ظهرت «مستلمة بالكامل» من غير ما تختار الموردين.
+                    </div>
+                    <a class="btn btn-primary" href="{{ route('invoices.handover', $invoice) }}">تقسيم الاستلام الآن</a>
+                @elseif ($unbatched->isNotEmpty())
+                    <div class="alert alert-warning fw-bold mb-2">متبقّي استلام {{ $unbatched->count() }} صنف — {{ $unbatched->map->supplierName()->unique()->implode('، ') }}</div>
+                    <a class="btn btn-primary" href="{{ route('invoices.handover', $invoice) }}">طباعة محضر للمتبقّي</a>
+                @else
+                    <div class="text-success fw-bold">تم استلام كل الأصناف على محاضر الدفعات.</div>
+                @endif
+            </div>
+        </div>
+    @endif
 
     @include('invoices.partials.return-notice')
     @if ((float) $invoice->credit_applied > 0)

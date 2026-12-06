@@ -63,6 +63,9 @@
                 <li><a class="dropdown-item {{ Route::is('invoices.index') ? 'active' : '' }}" href="{{ route('invoices.index') }}">
                     <i class="fas fa-list me-2 nav-ico ico-list"></i> قائمة الفواتير
                 </a></li>
+                <li><a class="dropdown-item {{ Route::is('invoices.handovers.pending') ? 'active' : '' }}" href="{{ route('invoices.handovers.pending') }}">
+                    <i class="fas fa-truck-ramp-box me-2 nav-ico ico-list"></i> استلام متبقّي
+                </a></li>
             </ul>
         </li>
         @endcan

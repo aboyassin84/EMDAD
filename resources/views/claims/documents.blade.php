@@ -6,13 +6,27 @@
     $hasReturns = (bool) $claim->purchaseInvoice?->hasReturns();
     $slots = collect([
         $claim->attachments->where('kind', 'original_claim')->whereNull('supplier_id')->isNotEmpty(),
-        $claim->attachments->where('kind', 'signed_handover')->whereNull('supplier_id')->isNotEmpty(),
     ]);
+    $handoverBatches = $claim->purchaseInvoice?->handovers ?? collect();
+    if ($claim->needsSignedHandover()) {
+        if ($handoverBatches->isNotEmpty()) {
+            foreach ($handoverBatches as $batch) {
+                $slots->push(
+                    $claim->attachments->where('kind', 'signed_handover')->where('invoice_handover_id', $batch->id)->isNotEmpty()
+                    || $batch->hasSignedCopy()
+                );
+            }
+        } else {
+            $slots->push($claim->attachments->where('kind', 'signed_handover')->whereNull('supplier_id')->isNotEmpty());
+        }
+    }
     if ($hasReturns) {
         $slots->push($claim->attachments->where('kind', 'signed_return_handover')->whereNull('supplier_id')->isNotEmpty());
     }
     foreach ($claim->suppliers as $row) {
-        $slots->push($claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'invoice_copy')->isNotEmpty());
+        if (! $row->isCompletion()) {
+            $slots->push($claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'invoice_copy')->isNotEmpty());
+        }
         $slots->push($claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'transfer')->isNotEmpty());
     }
     $done = $slots->filter()->count();
@@ -52,6 +66,7 @@
                 'kind' => 'original_claim',
                 'files' => $claim->attachments->where('kind', 'original_claim')->whereNull('supplier_id'),
             ])
+            @if ($claim->needsSignedHandover() && $handoverBatches->isEmpty())
             @include('claims.partials.doc-slot', [
                 'title' => 'المحضر بعد التوقيع',
                 'hint' => 'المحضر الموقع وليس نسخة المنظومة',
@@ -59,6 +74,7 @@
                 'kind' => 'signed_handover',
                 'files' => $claim->attachments->where('kind', 'signed_handover')->whereNull('supplier_id'),
             ])
+            @endif
             @if ($hasReturns)
                 @include('claims.partials.doc-slot', [
                     'title' => 'محضر استلام المرتجع بعد التوقيع',
@@ -73,11 +89,32 @@
         </div>
     </div>
 
+    @if ($claim->needsSignedHandover() && $handoverBatches->isNotEmpty())
+        <div class="emdad-panel mb-3">
+            <div class="emdad-panel-head">المحاضر الموقعة حسب دفعة الاستلام</div>
+            <div class="docs-grid">
+                @foreach ($handoverBatches as $batch)
+                    @include('claims.partials.doc-slot', [
+                        'title' => 'المحضر الموقع — دفعة '.$batch->sequence,
+                        'hint' => 'اطبع دفعة '.$batch->sequence.' وقّعها ثم ارفع الصورة هنا',
+                        'icon' => 'fa-file-signature',
+                        'kind' => 'signed_handover',
+                        'handoverId' => $batch->id,
+                        'files' => $claim->attachments->where('kind', 'signed_handover')->where('invoice_handover_id', $batch->id),
+                        'printUrl' => route('invoices.handovers.show', [$claim->purchaseInvoice, $batch]),
+                        'printLabel' => 'طباعة دفعة '.$batch->sequence,
+                    ])
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     @if ($claim->isSuppliers() && $claim->suppliers->isNotEmpty())
         @foreach ($claim->suppliers as $row)
             <div class="emdad-panel mb-3">
-                <div class="emdad-panel-head">{{ $row->supplier_name }}</div>
+                <div class="emdad-panel-head">{{ $row->supplier_name }}@if ($row->isCompletion()) — استكمال فرق سعر@endif</div>
                 <div class="docs-grid">
+                    @unless ($row->isCompletion())
                     @include('claims.partials.doc-slot', [
                         'title' => 'فاتورة المورد الأصلية',
                         'hint' => 'ارفع صورة أو ملف PDF للفاتورة',
@@ -87,6 +124,17 @@
                         'supplierInput' => 'invoice',
                         'files' => $claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'invoice_copy'),
                     ])
+                    @else
+                    @include('claims.partials.doc-slot', [
+                        'title' => 'مذكرة الاستكمال',
+                        'hint' => 'المذكرة أو المستند الموضّح للفرق',
+                        'icon' => 'fa-file-lines',
+                        'kind' => 'invoice_copy',
+                        'supplierId' => $row->supplier_id,
+                        'supplierInput' => 'invoice',
+                        'files' => $claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'invoice_copy'),
+                    ])
+                    @endunless
                     @include('claims.partials.doc-slot', [
                         'title' => 'التحويل البنكي',
                         'hint' => 'صورة التحويل الخاص بهذا المورد فقط',

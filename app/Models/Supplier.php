@@ -41,6 +41,54 @@ class Supplier extends Model
         return $this->hasMany(SupplierReturn::class);
     }
 
+    public function shortfalls()
+    {
+        return $this->hasMany(SupplierShortfall::class);
+    }
+
+    public function shortfallBalance(): float
+    {
+        $opened = $this->relationLoaded('shortfalls')
+            ? (float) $this->shortfalls->sum('amount')
+            : (float) $this->shortfalls()->sum('amount');
+
+        if ($opened <= 0) {
+            return 0.0;
+        }
+
+        $sourceClaimIds = $this->relationLoaded('shortfalls')
+            ? $this->shortfalls->pluck('source_claim_id')->filter()->unique()->values()
+            : $this->shortfalls()->pluck('source_claim_id')->filter()->unique()->values();
+
+        $appliedQuery = $this->claimLines()->where('is_completion', true);
+        if ($sourceClaimIds->isNotEmpty()) {
+            $appliedQuery->whereNotIn('financial_claim_id', $sourceClaimIds);
+        }
+        $applied = (float) $appliedQuery->sum('amount');
+
+        return round(max(0, $opened - $applied), 3);
+    }
+
+    public function openShortfall(): ?SupplierShortfall
+    {
+        $shortfalls = $this->relationLoaded('shortfalls')
+            ? $this->shortfalls->sortBy('id')
+            : $this->shortfalls()->orderBy('id')->get();
+
+        foreach ($shortfalls as $row) {
+            $used = (float) FinancialClaimSupplier::query()
+                ->where('supplier_shortfall_id', $row->id)
+                ->where('is_completion', true)
+                ->where('financial_claim_id', '!=', $row->source_claim_id)
+                ->sum('amount');
+            if (round((float) $row->amount - $used, 3) > 0.0005) {
+                return $row;
+            }
+        }
+
+        return $shortfalls->first();
+    }
+
     public function creditBalance(): float
     {
         $returned = $this->relationLoaded('returns')

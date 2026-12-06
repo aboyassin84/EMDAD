@@ -44,8 +44,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/quick/categories', [QuickStoreController::class, 'category'])->name('quick.categories');
     Route::post('/quick/items', [QuickStoreController::class, 'item'])->name('quick.items');
 
+    Route::get('/invoices/pending-handovers', [PurchaseInvoiceController::class, 'pendingHandovers'])->name('invoices.handovers.pending');
     Route::get('/invoices/{invoice}/print', [PurchaseInvoiceController::class, 'print'])->name('invoices.print');
     Route::get('/invoices/{invoice}/handover', [PurchaseInvoiceController::class, 'handover'])->name('invoices.handover');
+    Route::post('/invoices/{invoice}/handovers', [PurchaseInvoiceController::class, 'storeHandover'])->name('invoices.handovers.store');
+    Route::get('/invoices/{invoice}/handovers/{handover}', [PurchaseInvoiceController::class, 'showHandover'])->name('invoices.handovers.show');
     Route::get('/invoices/{invoice}/return-handover', [PurchaseInvoiceController::class, 'returnHandover'])->name('invoices.return-handover');
     Route::post('/invoices/{invoice}/returns', [PurchaseInvoiceController::class, 'storeReturn'])->name('invoices.returns.store');
     Route::delete('/invoices/{invoice}/attachments/{attachment}', [PurchaseInvoiceController::class, 'destroyAttachment'])->name('invoices.attachments.destroy');
@@ -62,6 +65,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/claims/{claim}/expenses/{expenseLine}', [ClaimController::class, 'destroyExpense'])->name('claims.expenses.destroy');
     Route::post('/claims/{claim}/attachments', [ClaimController::class, 'storeAttachments'])->name('claims.attachments.store');
     Route::delete('/claims/{claim}/attachments/{attachment}', [ClaimController::class, 'destroyAttachment'])->name('claims.attachments.destroy');
+    Route::get('/claims/{claim}/attachments/{attachment}/print', [ClaimController::class, 'printAttachment'])->name('claims.attachments.print');
     Route::get('/claims/{claim}/attachments/{attachment}', [ClaimController::class, 'downloadAttachment'])->name('claims.attachments.download');
     Route::resource('claims', ClaimController::class)->except(['edit', 'update']);
 

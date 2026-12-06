@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Attachment;
 use App\Models\FinancialClaim;
+use App\Models\InvoiceHandover;
 use App\Models\GeneralExpense;
 use App\Models\Project;
 use App\Models\PurchaseInvoice;
@@ -39,7 +40,7 @@ class ClaimController extends Controller
             ->latest('expense_date')
             ->get();
 
-        $suppliers = Supplier::with('returns')->orderBy('name')->get();
+        $suppliers = Supplier::with(['returns', 'shortfalls'])->orderBy('name')->get();
         $projects = Project::where('is_active', true)->orderBy('name')->get();
         $categories = Category::orderBy('name')->get();
         $supplierClaims = FinancialClaim::query()
@@ -184,6 +185,7 @@ class ClaimController extends Controller
                 'supplier_lines.*.supplier_id' => ['required', 'exists:suppliers,id'],
                 'supplier_lines.*.description' => ['nullable', 'string', 'max:255'],
                 'supplier_lines.*.amount' => ['required', 'numeric', 'min:0.001'],
+                'supplier_lines.*.is_completion' => ['nullable', 'boolean'],
                 'expense_lines' => ['nullable', 'array'],
                 'expense_lines.*.id' => ['nullable', 'exists:general_expenses,id'],
                 'expense_lines.*.title' => ['nullable', 'string', 'max:255'],
@@ -307,9 +309,9 @@ class ClaimController extends Controller
 
     public function show(FinancialClaim $claim): View
     {
-        $claim->load(['project', 'invoices.invoice.project', 'invoices.invoice.supplier', 'invoices.invoice.items.supplier', 'purchaseInvoice.returns', 'suppliers.supplier', 'expenses.expense', 'attachments.supplier', 'creator', 'deposit', 'relatedClaim', 'purchaseInvoice.attachments']);
+        $claim->load(['project', 'invoices.invoice.project', 'invoices.invoice.supplier', 'invoices.invoice.items.supplier', 'purchaseInvoice.returns', 'purchaseInvoice.shortfalls', 'purchaseInvoice.handovers', 'purchaseInvoice.items.handoverLines', 'purchaseInvoice.items.supplier', 'suppliers.supplier.shortfalls', 'suppliers.shortfall.sourceClaim', 'expenses.expense', 'attachments.supplier', 'creator', 'deposit', 'relatedClaim', 'purchaseInvoice.attachments']);
         $suppliers = $claim->canAddSuppliers()
-            ? Supplier::with('returns')->orderBy('name')->get()
+            ? Supplier::with(['returns', 'shortfalls'])->orderBy('name')->get()
             : collect();
         $categories = $claim->canAddSuppliers()
             ? Category::orderBy('name')->get()
@@ -327,7 +329,7 @@ class ClaimController extends Controller
 
     public function documents(FinancialClaim $claim): View
     {
-        $claim->load(['project', 'suppliers.supplier', 'attachments.supplier', 'purchaseInvoice.attachments', 'purchaseInvoice.returns']);
+        $claim->load(['project', 'suppliers.supplier', 'attachments.supplier', 'purchaseInvoice.attachments', 'purchaseInvoice.returns', 'purchaseInvoice.handovers.attachments']);
         $gaps = $claim->attachmentGaps();
 
         return view('claims.documents', compact('claim', 'gaps'));
@@ -486,9 +488,10 @@ class ClaimController extends Controller
             $kind = 'transfer';
         }
 
+        $handoverId = $this->resolvedHandoverId($request, $claim);
         $this->storeSupplierClaimFiles($request, $claim);
-        $this->storeClaimKindFiles($request, $claim, $kind);
-        $this->storeClaimKindFiles($request, $claim, 'signed_handover', 'handover_files');
+        $this->storeClaimKindFiles($request, $claim, $kind, 'attachments', $handoverId);
+        $this->storeClaimKindFiles($request, $claim, 'signed_handover', 'handover_files', $handoverId);
         if ($kind === 'signed_handover' || $request->hasFile('handover_files')) {
             $this->markClaimGoodsHandedOver($claim);
         }
@@ -517,6 +520,7 @@ class ClaimController extends Controller
             'supplier_lines.*.supplier_id' => ['required', 'exists:suppliers,id'],
             'supplier_lines.*.description' => ['nullable', 'string', 'max:255'],
             'supplier_lines.*.amount' => ['required', 'numeric', 'min:0.001'],
+            'supplier_lines.*.is_completion' => ['nullable', 'boolean'],
         ]);
 
         DB::transaction(function () use ($claim, $data) {
@@ -736,7 +740,25 @@ class ClaimController extends Controller
     private function supplierLinePayload(Supplier $supplier, array $line, $existing = null, ?float $remainingCredit = null): array
     {
         $amount = (float) $line['amount'];
-        $credit = min(max(0, (float) ($remainingCredit ?? 0)), $amount);
+        $rawCompletion = $line['is_completion'] ?? false;
+        if (is_array($rawCompletion)) {
+            $rawCompletion = end($rawCompletion);
+        }
+        $isCompletion = filter_var($rawCompletion, FILTER_VALIDATE_BOOLEAN);
+        $credit = $isCompletion ? 0.0 : min(max(0, (float) ($remainingCredit ?? 0)), $amount);
+        $description = $line['description'] ?? null;
+        $shortfallId = $existing?->supplier_shortfall_id;
+        if ($isCompletion) {
+            $open = $supplier->openShortfall();
+            $open?->loadMissing('sourceClaim');
+            $shortfallId = $open?->id;
+            if (! filled($description)) {
+                $source = $open?->sourceClaim?->number;
+                $description = $source
+                    ? 'استكمال فرق سعر عن المطالبة '.$source
+                    : 'استكمال فرق سعر سابق';
+            }
+        }
 
         return [
             'supplier_id' => $supplier->id,
@@ -744,25 +766,58 @@ class ClaimController extends Controller
             'beneficiary_name' => $supplier->beneficiary_name,
             'bank_name' => $supplier->bank_name,
             'account_number' => $supplier->account_number,
-            'description' => $line['description'] ?? null,
+            'description' => $description,
             'amount' => $amount,
             'credit_applied' => round($credit, 3),
+            'is_completion' => $isCompletion,
+            'supplier_shortfall_id' => $isCompletion ? $shortfallId : null,
         ];
     }
 
     private function markClaimGoodsHandedOver(FinancialClaim $claim): void
     {
-        $claim->loadMissing(['purchaseInvoice', 'invoices.invoice']);
-        $claim->purchaseInvoice?->markHandedOver();
+        $claim->loadMissing(['purchaseInvoice.items.handoverLines', 'purchaseInvoice.handovers', 'invoices.invoice']);
+        $invoice = $claim->purchaseInvoice;
+        if ($invoice && ! $invoice->hasPendingHandover()) {
+            $invoice->markHandedOver();
+        }
         foreach ($claim->invoices as $row) {
-            $row->invoice?->markHandedOver();
+            $linked = $row->invoice;
+            if ($linked && ! $linked->hasPendingHandover()) {
+                $linked->markHandedOver();
+            }
         }
     }
 
-    private function storeClaimKindFiles(Request $request, FinancialClaim $claim, string $kind, string $input = 'attachments'): void
+    private function resolvedHandoverId(Request $request, FinancialClaim $claim): ?int
+    {
+        $handoverId = $request->integer('invoice_handover_id');
+        if ($handoverId < 1) {
+            return null;
+        }
+
+        $claim->loadMissing('purchaseInvoice');
+        $invoiceId = $claim->purchaseInvoice?->id;
+        if (! $invoiceId) {
+            return null;
+        }
+
+        $owns = InvoiceHandover::query()
+            ->whereKey($handoverId)
+            ->where('purchase_invoice_id', $invoiceId)
+            ->exists();
+
+        return $owns ? $handoverId : null;
+    }
+
+    private function storeClaimKindFiles(Request $request, FinancialClaim $claim, string $kind, string $input = 'attachments', ?int $handoverId = null): void
     {
         $files = $request->file($input);
-        SecureUpload::storeMany(is_array($files) ? $files : null, 'claims/'.$claim->id, $claim, ['kind' => $kind]);
+        $attributes = ['kind' => $kind];
+        if ($handoverId) {
+            $attributes['invoice_handover_id'] = $handoverId;
+        }
+        SecureUpload::storeMany(is_array($files) ? $files : null, 'claims/'.$claim->id, $claim, $attributes);
     }
 
     private function storeSupplierClaimFiles(Request $request, FinancialClaim $claim): void
@@ -803,5 +858,13 @@ class ClaimController extends Controller
         abort_unless($attachment->attachable_id === $claim->id && $attachment->attachable_type === $claim->getMorphClass(), 404);
 
         return Storage::disk('public')->download($attachment->file_path, $attachment->original_name);
+    }
+
+    public function printAttachment(FinancialClaim $claim, Attachment $attachment): View
+    {
+        abort_unless($attachment->attachable_id === $claim->id && $attachment->attachable_type === $claim->getMorphClass(), 404);
+        abort_unless(Storage::disk('public')->exists($attachment->file_path), 404);
+
+        return view('claims.attachment-print', compact('claim', 'attachment'));
     }
 }

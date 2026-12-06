@@ -4,15 +4,21 @@
     $companyLegal = config('app.company_tagline');
     $date = $isReturn
         ? ($invoice->returns->max('created_at') ?? now())
-        : $invoice->invoice_date;
+        : ($handover->printed_at ?? $invoice->invoice_date);
     $date = \Illuminate\Support\Carbon::parse($date);
     $dayName = $date->copy()->locale('ar')->translatedFormat('l');
     $d = $date->format('d');
     $m = $date->format('m');
     $y = $date->format('Y');
     $partyTwo = $invoice->project?->worksBranchLabel() ?? 'شعبة الأشغال';
-    $items = $isReturn ? $invoice->returnedLines() : $invoice->items;
+    $items = $isReturn
+        ? $invoice->returnedLines()
+        : ($handoverItems ?? $invoice->items);
     $itemCount = $items->count();
+    $handoverSeq = isset($handover) ? (int) $handover->sequence : null;
+    $remainingCount = isset($handover)
+        ? $invoice->items->count() - $invoice->items->filter(fn ($line) => $line->isDelivered())->count()
+        : 0;
     $ordinals = ['أولاً', 'ثانياً', 'ثالثاً', 'رابعاً', 'خامساً', 'سادساً', 'سابعاً', 'ثامناً', 'تاسعاً', 'عاشراً'];
     $groups = $items->groupBy(fn ($line) => $line->item?->category_id ?: 0);
     $seq = 1;
@@ -29,9 +35,9 @@
             <img src="{{ asset('img/emdad-logo.png') }}" alt="شعار شركة إمداد">
         </div>
     </div>
-    <div class="seal">{{ $isReturn ? 'محضر استلام مرتجع' : 'محضر تسليم واستلام' }}</div>
+    <div class="seal">{{ $isReturn ? 'محضر استلام مرتجع' : 'محضر تسليم واستلام' }}@if ($handoverSeq) — دفعة {{ $handoverSeq }}@endif</div>
     <div class="meta">
-        <div><span>رقم إشاري</span><strong>{{ $invoice->number }}</strong></div>
+        <div><span>رقم إشاري</span><strong>{{ $invoice->number }}@if ($handoverSeq)/{{ $handoverSeq }}@endif</strong></div>
         <div><span>التاريخ</span><strong>{{ $d }} / {{ $m }} / {{ $y }}</strong></div>
         <div><span>الطرف الثاني</span><strong>{{ $partyTwo }}</strong></div>
     </div>
@@ -74,6 +80,12 @@
                 وقد قام الطرف الثاني بمعاينة واستلام الأصناف وفقاً لما هو موضح في الكشف المرفق من
                 <strong>{{ $itemCount }}</strong> بند، على أن يتم إثبات أي نقص أو ملاحظة، في الكشف المرفق.
             </p>
+            @if ($handoverSeq && $remainingCount > 0)
+            <p>
+                يقتصر هذا المحضر على الأصناف المستلمة في هذه الدفعة فقط، ويبقى
+                <strong>{{ $remainingCount }}</strong> بند مؤجّل يُحرَّر له محضر لاحق.
+            </p>
+            @endif
             <p>
                 ويُعتبر الكشف المرفق جزءاً لا يتجزأ من هذا المحضر ومكملاً له، وتُعد البيانات الواردة به أساساً
                 لعملية التسليم والاستلام بين الطرفين.
@@ -114,7 +126,7 @@
             <img src="{{ asset('img/emdad-logo.png') }}" alt="شعار شركة إمداد">
         </div>
     </div>
-    <div class="seal">{{ $isReturn ? 'كشف الأصناف المرتجعة' : 'كشف الأصناف المرفق' }} — {{ $invoice->number }}</div>
+    <div class="seal">{{ $isReturn ? 'كشف الأصناف المرتجعة' : 'كشف الأصناف المرفق' }} — {{ $invoice->number }}@if ($handoverSeq) / دفعة {{ $handoverSeq }}@endif</div>
     <table class="ho-items">
         <thead>
             <tr>

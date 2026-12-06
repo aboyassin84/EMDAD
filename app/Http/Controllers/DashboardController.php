@@ -73,6 +73,7 @@ class DashboardController extends Controller
                 ->limit(4)
                 ->get(),
             'followUps' => $this->followUps(),
+            'pendingHandovers' => $this->pendingHandovers(),
             'recentDeposits' => TreasuryDeposit::with('creator')
                 ->latest('deposit_date')
                 ->latest('id')
@@ -88,6 +89,7 @@ class DashboardController extends Controller
         $withoutInvoice = FinancialClaim::query()
             ->where('type', 'suppliers')
             ->whereDoesntHave('purchaseInvoice')
+            ->whereHas('suppliers', fn ($query) => $query->where('is_completion', false))
             ->with('project')
             ->latest('claim_date')
             ->get();
@@ -102,12 +104,16 @@ class DashboardController extends Controller
         $withGaps = FinancialClaim::query()
             ->where('type', 'suppliers')
             ->where('status', 'settled')
-            ->with(['project', 'suppliers', 'attachments', 'purchaseInvoice.attachments', 'purchaseInvoice.returns'])
+            ->with(['project', 'suppliers', 'attachments', 'purchaseInvoice.attachments', 'purchaseInvoice.returns', 'purchaseInvoice.items.handoverLines', 'purchaseInvoice.items.supplier', 'purchaseInvoice.handovers.attachments'])
             ->latest('settled_at')
             ->get();
 
         foreach ($withGaps as $claim) {
             $gaps = $claim->attachmentGaps();
+            if ($claim->purchaseInvoice?->hasPendingHandover()) {
+                $left = $claim->purchaseInvoice->pendingHandoverItems();
+                $gaps[] = 'متبقّي محضر استلام: '.$left->count().' صنف';
+            }
             if ($gaps === []) {
                 continue;
             }
@@ -119,5 +125,25 @@ class DashboardController extends Controller
         }
 
         return collect($rows)->map(fn ($row) => (object) $row)->values();
+    }
+
+    private function pendingHandovers()
+    {
+        return PurchaseInvoice::query()
+            ->with(['project', 'claim', 'items.item', 'items.supplier', 'items.handoverLines', 'handovers'])
+            ->whereHas('items')
+            ->where(function ($query) {
+                $query->where(function ($fresh) {
+                    $fresh->whereNull('handed_over_at')->whereDoesntHave('handovers');
+                })->orWhere(function ($partial) {
+                    $partial->whereHas('handovers')
+                        ->whereHas('items', fn ($items) => $items->whereDoesntHave('handoverLines'));
+                });
+            })
+            ->latest('invoice_date')
+            ->latest('id')
+            ->get()
+            ->filter(fn ($invoice) => $invoice->hasPendingHandover())
+            ->values();
     }
 }

@@ -61,6 +61,60 @@ window.emdadDraft = {
     }
 };
 
+window.emdadSupplierShortfall = {
+    map: {},
+    money: function (n) {
+        return (Math.round((parseFloat(n) || 0) * 1000) / 1000).toFixed(3);
+    },
+    pool: function (row) {
+        const id = window.emdadSupplierCredit.supplierId(row);
+        if (id && this.map) {
+            const mapped = this.map[id] ?? this.map[String(id)];
+            if (mapped != null && mapped !== '') {
+                return parseFloat(mapped) || 0;
+            }
+        }
+        const sel = row.querySelector('.claim-supplier');
+        if (sel) {
+            const opt = sel.options[sel.selectedIndex];
+            return parseFloat(opt && (opt.getAttribute('data-shortfall') || opt.dataset.shortfall)) || 0;
+        }
+        const hid = row.querySelector('.claim-supplier-id');
+        return parseFloat(hid && (hid.getAttribute('data-shortfall') || hid.dataset.shortfall)) || 0;
+    },
+    applyRow: function (row, fillAmount) {
+        const pool = this.pool(row);
+        const box = row.querySelector('.claim-completion');
+        const amt = row.querySelector('.claim-amt');
+        const desc = row.querySelector('[name*="[description]"]');
+        const note = row.querySelector('.claim-shortfall-note');
+        const wrap = row.querySelector('.claim-completion-wrap');
+        if (wrap) wrap.classList.toggle('d-none', pool <= 0.0005);
+        if (pool <= 0.0005) {
+            if (box) box.checked = false;
+            if (note) {
+                note.classList.add('d-none');
+                note.textContent = '';
+            }
+            return;
+        }
+        if (box && fillAmount) box.checked = true;
+        const completing = box ? box.checked : true;
+        if (completing && amt && (fillAmount || !amt.value)) {
+            amt.value = this.money(pool);
+        }
+        if (completing && desc && fillAmount && !desc.value) {
+            desc.value = 'استكمال فرق سعر سابق';
+        }
+        if (note) {
+            note.classList.remove('d-none');
+            note.textContent = completing
+                ? 'استكمال فرق سابق ' + this.money(pool) + ' — فلوس فقط بدون كمية في محضر التسليم'
+                : 'لهذا المورد فرق سابق ' + this.money(pool) + ' — فعّل الاستكمال لنقله تلقائياً';
+        }
+    }
+};
+
 window.emdadSupplierCredit = {
     map: {},
     money: function (n) {
@@ -94,7 +148,8 @@ window.emdadSupplierCredit = {
         body.querySelectorAll('.claim-sup-row').forEach(function (row) {
             const id = window.emdadSupplierCredit.supplierId(row);
             const gross = parseFloat(row.querySelector('.claim-amt')?.value) || 0;
-            const pool = window.emdadSupplierCredit.pool(row);
+            const skipCredit = row.querySelector('.claim-completion')?.checked;
+            const pool = skipCredit ? 0 : window.emdadSupplierCredit.pool(row);
             const already = used[id] || 0;
             const remaining = id ? Math.max(0, pool - already) : 0;
             const applied = id ? Math.min(remaining, Math.max(0, gross)) : 0;

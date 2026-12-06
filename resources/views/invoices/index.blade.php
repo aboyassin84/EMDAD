@@ -102,7 +102,7 @@
                         <td>
                             <a class="btn btn-sm btn-info text-white" href="{{ route('invoices.show', $invoice) }}">عرض</a>
                             <a class="btn btn-sm btn-secondary" href="{{ route('invoices.print', $invoice) }}" target="_blank">طباعة</a>
-                            <a class="btn btn-sm btn-outline-dark" href="{{ route('invoices.handover', $invoice) }}" target="_blank">محضر تسليم</a>
+                            <a class="btn btn-sm btn-outline-dark" href="{{ route('invoices.handover', $invoice) }}">محضر تسليم</a>
                             @if ($invoice->hasReturns())
                                 <a class="btn btn-sm btn-outline-danger" href="{{ route('invoices.return-handover', $invoice) }}" target="_blank">محضر مرتجع</a>
                             @endif

@@ -30,8 +30,10 @@
                 @endif
             @endcan
             @can('purchase_invoices.create')
-                @if ($claim->isSuppliers() && $claim->isSettled() && ! $claim->purchaseInvoice)
+                @if ($claim->isSuppliers() && $claim->isSettled() && ! $claim->purchaseInvoice && $claim->needsPurchaseInvoice())
                     <a href="{{ route('invoices.create', ['claim' => $claim->id]) }}" class="btn btn-primary btn-sm">إضافة فاتورة هذه المطالبة</a>
+                @elseif ($claim->isSuppliers() && $claim->isSettled() && ! $claim->needsPurchaseInvoice())
+                    <span class="badge bg-info">استكمال فرق سعر — بدون فاتورة أصناف أو محضر</span>
                 @endif
             @endcan
         </div>
@@ -123,7 +125,7 @@
                                         <td class="fw-bold">
                                             {{ $row->supplier_name }}
                                             <input type="hidden" name="supplier_lines[{{ $i }}][id]" value="{{ $row->id }}">
-                                            <input type="hidden" name="supplier_lines[{{ $i }}][supplier_id]" value="{{ $row->supplier_id }}" class="claim-supplier-id" data-credit="{{ ($row->supplier?->creditBalance() ?? 0) + (float) $row->credit_applied }}">
+                                            <input type="hidden" name="supplier_lines[{{ $i }}][supplier_id]" value="{{ $row->supplier_id }}" class="claim-supplier-id" data-credit="{{ ($row->supplier?->creditBalance() ?? 0) + (float) $row->credit_applied }}" data-shortfall="{{ ($row->supplier?->shortfallBalance() ?? 0) + ($row->isCompletion() ? (float) $row->amount : 0) }}">
                                         </td>
                                         <td>{{ $row->bank_name ?: '—' }}</td>
                                         <td>{{ $row->account_number ?: '—' }}</td>
@@ -135,6 +137,16 @@
                                                     أصل المبلغ @money($row->amount) − مرتجع @money($row->credit_applied) = صافي تحويل @money($row->netAmount())
                                                 @endif
                                             </div>
+                                            <div class="small text-info fw-bold mt-1 claim-shortfall-note {{ $row->isCompletion() ? '' : 'd-none' }}">
+                                                @if ($row->isCompletion())
+                                                    استكمال فرق سعر{{ $row->shortfall?->sourceClaim?->number ? ' عن '.$row->shortfall->sourceClaim->number : '' }} — بدون كمية في المحضر
+                                                @endif
+                                            </div>
+                                            <label class="form-check mt-1 claim-completion-wrap {{ ($row->supplier?->shortfallBalance() ?? 0) + ($row->isCompletion() ? (float) $row->amount : 0) > 0.0005 ? '' : 'd-none' }}">
+                                                <input type="hidden" name="supplier_lines[{{ $i }}][is_completion]" value="0">
+                                                <input type="checkbox" class="form-check-input claim-completion" name="supplier_lines[{{ $i }}][is_completion]" value="1" @checked($row->isCompletion())>
+                                                <span class="form-check-label">استكمال الفرق السابق</span>
+                                            </label>
                                         </td>
                                         <td>
                                             <input type="number" step="0.001" min="0.001" name="supplier_lines[{{ $i }}][amount]" class="form-control form-control-sm claim-amt" value="{{ $row->amount }}" required>
@@ -175,8 +187,8 @@
                             <td>
                                 <select name="supplier_lines[__i__][supplier_id]" class="form-select claim-supplier claim-supplier-id" required>
                                     <option value="">اختر المورد</option>
-                                    @foreach ($suppliers as $supplier)
-                                        <option value="{{ $supplier->id }}" data-bank="{{ $supplier->bank_name }}" data-account="{{ $supplier->account_number }}" data-beneficiary="{{ $supplier->beneficiary_name }}" data-credit="{{ $supplier->creditBalance() }}">{{ $supplier->name }}{{ $supplier->creditBalance() > 0 ? ' (رصيد '.$supplier->creditBalance().')' : '' }}</option>
+                                        @foreach ($suppliers as $supplier)
+                                        <option value="{{ $supplier->id }}" data-bank="{{ $supplier->bank_name }}" data-account="{{ $supplier->account_number }}" data-beneficiary="{{ $supplier->beneficiary_name }}" data-credit="{{ $supplier->creditBalance() }}" data-shortfall="{{ $supplier->shortfallBalance() }}">{{ $supplier->name }}{{ $supplier->shortfallBalance() > 0 ? ' (استكمال '.$supplier->shortfallBalance().')' : '' }}{{ $supplier->creditBalance() > 0 ? ' (رصيد '.$supplier->creditBalance().')' : '' }}</option>
                                     @endforeach
                                 </select>
                             </td>
@@ -186,6 +198,12 @@
                             <td>
                                 <input type="text" name="supplier_lines[__i__][description]" class="form-control form-control-sm" placeholder="عرض / أصناف">
                                 <div class="small text-warning fw-bold mt-1 claim-credit-note d-none"></div>
+                                <div class="small text-info fw-bold mt-1 claim-shortfall-note d-none"></div>
+                                <label class="form-check mt-1 claim-completion-wrap d-none">
+                                    <input type="hidden" name="supplier_lines[__i__][is_completion]" value="0">
+                                    <input type="checkbox" class="form-check-input claim-completion" name="supplier_lines[__i__][is_completion]" value="1">
+                                    <span class="form-check-label">استكمال الفرق السابق</span>
+                                </label>
                             </td>
                             <td>
                                 <input type="number" step="0.001" min="0.001" name="supplier_lines[__i__][amount]" class="form-control form-control-sm claim-amt" required placeholder="أصل الفاتورة">
@@ -216,7 +234,7 @@
                             @foreach ($claim->suppliers as $row)
                                 <tr>
                                     <td>{{ $loop->iteration }}</td>
-                                    <td class="fw-bold">{{ $row->supplier_name }}</td>
+                                    <td class="fw-bold">{{ $row->supplier_name }}@if ($row->isCompletion()) <span class="badge bg-info">استكمال</span>@endif</td>
                                     <td>{{ $row->bank_name ?: '—' }}</td>
                                     <td>{{ $row->account_number ?: '—' }}</td>
                                     <td>{{ $row->beneficiary_name ?: '—' }}</td>
@@ -245,11 +263,25 @@
                         — الإجمالي الأصلي <strong>@money($linked->total_cost)</strong>
                     </div>
                     <a href="{{ route('invoices.show', $linked) }}" class="btn btn-sm btn-info text-white">عرض الفاتورة</a>
+                    <a href="{{ route('invoices.handover', $linked) }}" class="btn btn-sm btn-outline-dark">محضر التسليم</a>
                 </div>
             </div>
-            @if ($linked->mismatchesClaim())
+            @if ($linked->hasPendingHandover())
                 <div class="alert alert-warning fw-bold">
-                    تنبيه: أصل أصناف الفاتورة (@money($linked->originalGoodsCost())) غير مساوٍ لأصل مبالغ الموردين في المطالبة (@money($claim->originalSupplierTotal())).
+                    متبقّي استلام {{ $linked->pendingHandoverItems()->count() }} صنف على هذه الفاتورة.
+                    <a href="{{ route('invoices.handover', $linked) }}">طباعة محضر للمتبقّي</a>
+                </div>
+            @endif
+            @if ($linked->shortfalls->isNotEmpty())
+                <div class="alert alert-info fw-bold">
+                    فُتح استكمال لاحق:
+                    @foreach ($linked->shortfalls as $gap)
+                        {{ $gap->supplier?->name ?? 'مورد' }} بفارق @money($gap->amount){{ $loop->last ? '' : '، ' }}
+                    @endforeach
+                </div>
+            @elseif ($linked->mismatchesClaim())
+                <div class="alert alert-warning fw-bold">
+                    تنبيه: أصل أصناف الفاتورة (@money($linked->originalGoodsCost())) غير مساوٍ لأصل مبالغ توريد الموردين في المطالبة (@money($claim->goodsSupplierTotal())).
                 </div>
             @endif
         @endif
@@ -471,6 +503,19 @@ function sumSuppliers(){
     if (window.emdadSupplierCredit) {
         window.emdadSupplierCredit.map = @json($creditMap);
     }
+    @php
+        $shortfallMap = [];
+        foreach ($suppliers as $supplier) {
+            $shortfallMap[(string) $supplier->id] = $supplier->shortfallBalance();
+        }
+        foreach ($claim->suppliers as $row) {
+            $sid = (string) $row->supplier_id;
+            $shortfallMap[$sid] = ($row->supplier?->shortfallBalance() ?? 0) + ($row->isCompletion() ? (float) $row->amount : 0);
+        }
+    @endphp
+    if (window.emdadSupplierShortfall) {
+        window.emdadSupplierShortfall.map = @json($shortfallMap);
+    }
 
     function usedIds() {
         return [].map.call(document.querySelectorAll('.claim-supplier-id'), function (el) {
@@ -490,11 +535,19 @@ function sumSuppliers(){
         }
         function onSupplierChange() {
             fillBank();
+            if (window.emdadSupplierShortfall) window.emdadSupplierShortfall.applyRow(row, true);
             if (window.emdadSupplierCredit) window.emdadSupplierCredit.notify(row);
             sumSuppliers();
         }
         sel.addEventListener('change', onSupplierChange);
         if (window.jQuery) jQuery(sel).on('change', onSupplierChange);
+        const completion = row.querySelector('.claim-completion');
+        if (completion) {
+            completion.addEventListener('change', function () {
+                if (window.emdadSupplierShortfall) window.emdadSupplierShortfall.applyRow(row, completion.checked);
+                sumSuppliers();
+            });
+        }
         row.querySelector('.claim-amt').addEventListener('input', sumSuppliers);
         row.querySelector('.cs-remove').addEventListener('click', function () { row.remove(); numberRows(); sumSuppliers(); });
         if (window.enhanceSelects) window.enhanceSelects(row);

@@ -319,7 +319,7 @@
             </div>
         @endif
 
-        <form method="POST" action="{{ route('login') }}" id="loginForm" novalidate data-no-confirm>
+        <form method="POST" action="{{ route('login') }}" id="loginForm" novalidate data-no-confirm autocomplete="on">
             @csrf
 
             <div class="field">
@@ -330,7 +330,7 @@
                     </span>
                     <input type="text" id="login" name="login" value="{{ old('login') }}"
                            autocomplete="username" autofocus required
-                           class="@error('login') invalid @enderror">
+                           class="@error('login') invalid @enderror" inputmode="email">
                 </div>
                 @error('login') <div class="field-error">{{ $message }}</div> @enderror
             </div>
@@ -354,7 +354,7 @@
             </div>
 
             <div class="remember">
-                <input type="checkbox" name="remember" id="remember" value="1" {{ old('remember') ? 'checked' : '' }}>
+                <input type="checkbox" name="remember" id="remember" value="1" {{ old('remember', '1') ? 'checked' : '' }}>
                 <label for="remember">تذكرني</label>
             </div>
 
@@ -397,7 +397,18 @@
         pwd.addEventListener('keyup', checkCaps);
         pwd.addEventListener('blur', function () { caps.classList.remove('on'); });
 
+        var loginInput = document.getElementById('login');
+        try {
+            if (loginInput && !loginInput.value) {
+                var savedLogin = localStorage.getItem('emdad.login');
+                if (savedLogin) loginInput.value = savedLogin;
+            }
+        } catch (e) {}
+
         form.addEventListener('submit', function () {
+            try {
+                if (loginInput && loginInput.value) localStorage.setItem('emdad.login', loginInput.value);
+            } catch (e) {}
             btn.disabled = true;
             btn.classList.add('loading');
             btnText.textContent = 'جارٍ تسجيل الدخول…';

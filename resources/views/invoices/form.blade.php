@@ -21,16 +21,19 @@
     }
     $lastPurchases = $lastPurchases ?? [];
     $headerReady = $editing || old('project_id') || ($claim && $claim->project_id);
-    $claimAmount = $claim ? (float) $claim->originalSupplierTotal() : null;
+    $claimAmount = $claim ? (float) $claim->goodsSupplierTotal() : null;
     $claimNetAmount = $claim ? (float) $claim->supplierTotal() : null;
     $claimSuppliers = $claim
-        ? $claim->suppliers->groupBy('supplier_id')->map(fn ($rows) => [
+        ? $claim->suppliers->reject(fn ($row) => $row->isCompletion())->groupBy('supplier_id')->map(fn ($rows) => [
             'id' => (int) $rows->first()->supplier_id,
             'name' => $rows->first()->supplier_name,
             'amount' => (float) $rows->sum('amount'),
             'credit' => (float) $rows->sum('credit_applied'),
             'net' => (float) $rows->sum(fn ($row) => $row->netAmount()),
         ])->values()
+        : collect();
+    $claimCompletions = $claim
+        ? $claim->suppliers->filter(fn ($row) => $row->isCompletion())
         : collect();
     $lineSuppliers = $claimSuppliers->isNotEmpty()
         ? $suppliers->whereIn('id', $claimSuppliers->pluck('id'))
@@ -196,6 +199,9 @@
                     <div class="small text-muted mt-2">أدخل أصل الأصناف كاملاً. المرتجع يُخصم مرة واحدة في إجمالي الفاتورة.</div>
                 @else
                     <div class="small text-muted">صافي التحويل للموردين <strong class="text-dark">@money($claim->supplierTotal())</strong> — أدخل الأصناف بسعر الشراء الكامل.</div>
+                    @if ($claimCompletions->isNotEmpty())
+                        <div class="small text-info fw-bold mt-2">أسطر الاستكمال لا تُدخل كأصناف ولا تظهر في المحضر.</div>
+                    @endif
                 @endif
                 <div id="invoiceFormStatus" class="alert alert-warning mt-3 mb-0 d-none"></div>
             </div>
@@ -395,6 +401,18 @@
             </div>
         @endif
 
+        @if ($claim && ! $editing)
+            <div id="shortfallDeferBox" class="alert alert-dark mb-3 d-none">
+                <div class="fw-bold mb-2">أصناف الفاتورة أكبر من مبلغ المطالبة. أدخل السعر الحقيقي ثم احفظ الفرق لاستكماله لاحقاً.</div>
+                <div id="shortfallDeferList" class="mb-2"></div>
+                <div class="form-check">
+                    <input type="hidden" name="defer_shortfalls" value="0">
+                    <input class="form-check-input" type="checkbox" name="defer_shortfalls" value="1" id="deferShortfalls" checked>
+                    <label class="form-check-label fw-bold" for="deferShortfalls">حفظ الفرق كاستكمال يظهر تلقائياً عند اختيار نفس المورد في مطالبة جديدة (بدون كمية في المحضر)</label>
+                </div>
+            </div>
+        @endif
+
         <button type="submit" class="btn btn-primary w-100 py-3 fw-bold fs-5" id="saveInvoiceBtn">{{ $editing ? 'حفظ تعديلات الفاتورة' : 'إصدار الفاتورة' }}</button>
     </form>
 </div>
@@ -511,7 +529,7 @@
                 row.classList.remove('table-danger');
             }
             if (over) {
-                overMessages.push(sup.name + ': المدخل ' + money(entered) + ' وأصل المطالبة ' + money(sup.amount));
+                overMessages.push(sup.name + ': الحقيقي ' + money(entered) + ' − المطالبة ' + money(sup.amount) + ' = فرق ' + money(entered - sup.amount));
             } else if (!matched && entered > 0) {
                 warnMessages.push(sup.name + ': المدخل ' + money(entered) + ' وأصل المطالبة ' + money(sup.amount));
             }
@@ -523,9 +541,15 @@
         if (status) {
             const msgs = overMessages.concat(warnMessages);
             status.classList.toggle('d-none', msgs.length === 0);
-            status.classList.toggle('alert-danger', overMessages.length > 0);
-            status.classList.toggle('alert-warning', overMessages.length === 0 && warnMessages.length > 0);
+            status.classList.toggle('alert-danger', false);
+            status.classList.toggle('alert-warning', msgs.length > 0);
             status.textContent = msgs.length ? msgs.join(' — ') : '';
+        }
+        const deferBox = document.getElementById('shortfallDeferBox');
+        const deferList = document.getElementById('shortfallDeferList');
+        if (deferBox) {
+            deferBox.classList.toggle('d-none', overMessages.length === 0);
+            if (deferList) deferList.textContent = overMessages.join(' — ');
         }
         const saveBtn = document.getElementById('saveInvoiceBtn');
         if (saveBtn) saveBtn.disabled = false;

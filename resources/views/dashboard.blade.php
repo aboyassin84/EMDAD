@@ -46,9 +46,34 @@
                         @can('purchase_invoices.create')
                             @if ($row->claim->isSuppliers() && $row->claim->isSettled() && ! $row->claim->purchaseInvoice)
                                 <a class="btn btn-sm btn-primary" href="{{ route('invoices.create', ['claim' => $row->claim->id]) }}">فاتورة</a>
+                            @elseif ($row->claim->purchaseInvoice?->hasPendingHandover())
+                                <a class="btn btn-sm btn-primary" href="{{ route('invoices.handover', $row->claim->purchaseInvoice) }}">محضر المتبقّي</a>
                             @endif
                         @endcan
                     </div>
+                </div>
+            @endforeach
+        </div>
+    @endif
+    @endcan
+
+    @can('purchase_invoices.view')
+    @if (($pendingHandovers ?? collect())->isNotEmpty())
+        <div class="dash-tasks mb-3">
+            <div class="dash-tasks-head">
+                <span><i class="fas fa-truck-ramp-box me-1"></i> استلام متبقّي ({{ $pendingHandovers->count() }} فاتورة)</span>
+                <a href="{{ route('invoices.handovers.pending') }}" class="text-warning text-decoration-none small">كل المتبقّي</a>
+            </div>
+            @foreach ($pendingHandovers->take(8) as $invoice)
+                @php $left = $invoice->pendingHandoverItems(); @endphp
+                <div class="dash-task">
+                    <div>
+                        <a href="{{ route('invoices.show', $invoice) }}" class="fw-bold">{{ $invoice->number }}</a>
+                        @if ($invoice->claim) — {{ $invoice->claim->number }} @endif
+                        @if ($invoice->project) — {{ $invoice->project->name }} @endif
+                        <div class="issues">متبقّي {{ $left->count() }} صنف: {{ $left->map->supplierName()->unique()->implode('، ') }}</div>
+                    </div>
+                    <a class="btn btn-sm btn-primary" href="{{ route('invoices.handover', $invoice) }}">محضر المتبقّي</a>
                 </div>
             @endforeach
         </div>
