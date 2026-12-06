@@ -29,16 +29,16 @@
     </div>
 </div>
 
-<div class="modal fade" id="quickItemModal" tabindex="-1">
+<div class="modal fade" id="quickItemModal" tabindex="-1" aria-labelledby="quickItemTitle">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="fas fa-box"></i> صنف جديد</h5>
+                <h5 class="modal-title" id="quickItemTitle"><i class="fas fa-box"></i> صنف جديد</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <label class="form-label fw-bold">اسم الصنف</label>
-                <input class="form-control mb-3" id="qiName" placeholder="مثال: شاشات LED" autofocus>
+                <label class="form-label fw-bold" for="qiName">اسم الصنف</label>
+                <input class="form-control mb-3 text-center" id="qiName" placeholder="مثال: شاشات LED">
                 <label class="form-label fw-bold">الفئة</label>
                 <div class="input-group">
                     <select class="form-select js-category-select" id="qiCategory">
@@ -122,18 +122,18 @@ document.addEventListener('DOMContentLoaded', function () {
                     lastDate: '',
                     lastInvoice: ''
                 });
-                const lastRow = document.querySelector('#linesBody .invoice-line:last-child');
+                const targetRow = window.lastInvoiceLine || document.querySelector('#linesBody .invoice-line:last-child');
                 document.querySelectorAll('#linesBody .invoice-line').forEach(function (row) {
                     if (window.filterInvoiceItemsForRow) {
-                        window.filterInvoiceItemsForRow(row, row === lastRow ? res.id : row.querySelector('.item-select')?.value);
+                        window.filterInvoiceItemsForRow(row, row === targetRow ? res.id : row.querySelector('.item-select')?.value);
                     }
                 });
-                const last = lastRow ? lastRow.querySelector('.item-select') : null;
-                if (last) {
-                    lastRow.dataset.skipAuto = '1';
-                    last.value = res.id;
-                    $(last).val(String(res.id)).trigger('change');
-                    setTimeout(function () { delete lastRow.dataset.skipAuto; }, 0);
+                const itemSel = targetRow ? targetRow.querySelector('.item-select') : null;
+                if (itemSel) {
+                    targetRow.dataset.skipAuto = '1';
+                    itemSel.value = res.id;
+                    $(itemSel).val(String(res.id)).trigger('change');
+                    setTimeout(function () { delete targetRow.dataset.skipAuto; }, 0);
                 }
                 bootstrap.Modal.getInstance(document.getElementById('quickItemModal')).hide();
                 $('#qiName').val('');
@@ -144,6 +144,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const itemModal = document.getElementById('quickItemModal');
     if (itemModal) {
+        if (itemModal.parentElement !== document.body) {
+            document.body.appendChild(itemModal);
+        }
         itemModal.addEventListener('show.bs.modal', function () {
             const cat = window.invoiceSupplierCategory ? window.invoiceSupplierCategory() : '';
             const catSel = document.getElementById('qiCategory');
@@ -151,11 +154,19 @@ document.addEventListener('DOMContentLoaded', function () {
             if (cat) {
                 catSel.value = cat;
                 catSel.disabled = true;
-                if (window.jQuery) jQuery(catSel).val(cat).trigger('change').prop('disabled', true);
+                if (window.jQuery) jQuery(catSel).val(cat).trigger('change.select2').prop('disabled', true);
             } else {
                 catSel.disabled = false;
                 if (window.jQuery) jQuery(catSel).prop('disabled', false);
             }
+        });
+        itemModal.addEventListener('shown.bs.modal', function () {
+            const name = document.getElementById('qiName');
+            if (!name) return;
+            setTimeout(function () {
+                name.focus();
+                name.select();
+            }, 30);
         });
         itemModal.addEventListener('hidden.bs.modal', function () {
             const catSel = document.getElementById('qiCategory');

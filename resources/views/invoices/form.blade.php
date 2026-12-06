@@ -77,10 +77,35 @@
         <span class="stat-chip">{{ $editing ? 'فاتورة غير مسددة قابلة للتعديل' : ($claim?->number ?? 'فاتورة جديدة') }}</span>
     </div>
     <style>
-        .invoice-form-page .select2-container .select2-selection__rendered,
         .invoice-form-page .select2-results__option {
             white-space: normal !important;
             text-overflow: clip !important;
+            line-height: 1.45;
+        }
+        .invoice-form-page .invoice-lines-table .select2-container--default .select2-selection--single .select2-selection__rendered {
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            padding-inline-end: 12px;
+        }
+        .invoice-lines-table .line-item-wrap {
+            display: flex;
+            align-items: stretch;
+            gap: 6px;
+        }
+        .invoice-lines-table .line-item-wrap .select2-container {
+            flex: 1 1 auto;
+            min-width: 0;
+            width: auto !important;
+        }
+        .invoice-lines-table .add-row-item {
+            flex: 0 0 42px;
+            width: 42px;
+            min-height: 42px;
+            padding: 0;
+            font-size: 1.25rem;
+            font-weight: 800;
+            line-height: 1;
         }
         tr[data-supplier-row].is-unbalanced > td {
             background: #f8d7da !important;
@@ -286,7 +311,7 @@
                 <table class="table table-bordered text-center align-middle invoice-lines-table {{ $headerReady ? '' : 'is-locked' }}" id="linesTable">
                     <thead class="table-dark">
                         <tr>
-                            <th style="min-width:200px">المورد</th>
+                            <th style="min-width:280px">المورد</th>
                             <th style="min-width:220px">الصنف</th>
                             <th style="min-width:90px">الكمية</th>
                             <th style="min-width:110px">سعر الشراء</th>
@@ -304,7 +329,6 @@
             <div class="p-3 d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-success" id="addLineBtn" {{ $headerReady ? '' : 'disabled' }}><i class="fas fa-plus"></i> إضافة صنف</button>
                 <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#quickSupplierModal"><i class="fas fa-truck"></i> مورد جديد</button>
-                <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#quickItemModal"><i class="fas fa-box"></i> صنف جديد للسجل</button>
             </div>
         </div>
 
@@ -379,7 +403,7 @@
 
 <template id="lineTemplate">
     <tr class="invoice-line">
-        <td>
+        <td class="line-supplier-cell">
             <select name="lines[__i__][supplier_id]" class="form-select line-supplier" required>
                 <option value="">اختر المورد</option>
                 @foreach ($lineSuppliers as $supplier)
@@ -388,9 +412,12 @@
             </select>
         </td>
         <td>
-            <select name="lines[__i__][item_id]" class="form-select item-select" required>
-                <option value="">اختر المورد أولاً</option>
-            </select>
+            <div class="line-item-wrap">
+                <select name="lines[__i__][item_id]" class="form-select item-select" required>
+                    <option value="">اختر المورد أولاً</option>
+                </select>
+                <button type="button" class="btn btn-outline-primary add-row-item" title="صنف جديد لهذه الفئة">+</button>
+            </div>
             <div class="item-hint d-none"></div>
         </td>
         <td><input type="number" step="0.001" min="0.001" name="lines[__i__][quantity]" class="form-control qty" value="1" required></td>
@@ -530,6 +557,21 @@
         row.querySelector('.item-select').addEventListener('change', onItemChange);
         if (window.jQuery) {
             jQuery(row.querySelector('.item-select')).on('change', onItemChange);
+        }
+        const addItemBtn = row.querySelector('.add-row-item');
+        if (addItemBtn) {
+            addItemBtn.addEventListener('click', function () {
+                window.lastInvoiceLine = row;
+                const supplier = row.querySelector('.line-supplier');
+                if (!supplier || !supplier.value) {
+                    if (window.toastr) toastr.warning('اختر المورد أولاً');
+                    return;
+                }
+                const modalEl = document.getElementById('quickItemModal');
+                if (modalEl && window.bootstrap) {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+            });
         }
         row.querySelector('.remove-line').addEventListener('click', function () {
             row.remove();
