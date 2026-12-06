@@ -75,6 +75,11 @@ class FinancialClaim extends Model
         return $this->canMutate();
     }
 
+    public function canUnsettle(): bool
+    {
+        return $this->isSettled() && ! $this->purchaseInvoice()->exists();
+    }
+
     public function canEditSuppliers(): bool
     {
         return $this->isSuppliers() && $this->canMutate();

@@ -16,6 +16,12 @@
                 @unless ($claim->isSettled())
                     <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#settleModal">تأكيد الاستلام</button>
                 @endunless
+                @if ($claim->canUnsettle())
+                    <form method="POST" action="{{ route('claims.unsettle', $claim) }}" class="d-inline" data-confirm-title="التراجع عن تأكيد الاستلام">
+                        @csrf
+                        <button class="btn btn-outline-warning btn-sm">تراجع عن الاستلام</button>
+                    </form>
+                @endif
                 @if ($claim->canDelete())
                     <form method="POST" action="{{ route('claims.destroy', $claim) }}" class="d-inline" data-confirm-title="تأكيد حذف المطالبة بالكامل">
                         @csrf @method('DELETE')

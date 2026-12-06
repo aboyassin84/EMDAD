@@ -55,6 +55,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/claims/{claim}/documents', [ClaimController::class, 'documents'])->name('claims.documents');
     Route::get('/claims/{claim}/print', [ClaimController::class, 'print'])->name('claims.print');
     Route::post('/claims/{claim}/settle', [ClaimController::class, 'settle'])->name('claims.settle');
+    Route::post('/claims/{claim}/unsettle', [ClaimController::class, 'unsettle'])->name('claims.unsettle');
     Route::put('/claims/{claim}/suppliers', [ClaimController::class, 'updateSuppliers'])->name('claims.suppliers.update');
     Route::delete('/claims/{claim}/suppliers/{supplierLine}', [ClaimController::class, 'destroySupplier'])->name('claims.suppliers.destroy');
     Route::put('/claims/{claim}/expenses', [ClaimController::class, 'updateExpenses'])->name('claims.expenses.update');

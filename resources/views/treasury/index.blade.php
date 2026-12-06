@@ -14,14 +14,14 @@
                 <div class="card-body text-center">
                     <div class="kpi-label">المتبقي في الخزينة</div>
                     <div class="kpi-value text-warning">@money($balance)</div>
-                    <div class="kpi-sub">الإيداعات − المسدد بالقيمة الأصلية</div>
+                    <div class="kpi-sub">تمويل وإيداع مباشر − المصروف من الخزينة</div>
                 </div>
             </div>
         </div>
         <div class="col-md-4">
             <div class="card kpi-card kpi-olive h-100">
                 <div class="card-body text-center">
-                    <div class="kpi-label">إجمالي المستلم</div>
+                    <div class="kpi-label">إيداعات الخزينة</div>
                     <div class="kpi-value">@money($depositsTotal)</div>
                 </div>
             </div>
@@ -29,7 +29,7 @@
         <div class="col-md-4">
             <div class="card kpi-card kpi-wine h-100">
                 <div class="card-body text-center">
-                    <div class="kpi-label">إجمالي المسدد</div>
+                    <div class="kpi-label">المصروف من الخزينة</div>
                     <div class="kpi-value">@money($paidTotal)</div>
                     <div class="kpi-sub">فواتير @money($paidInvoicesTotal) + مصروفات @money($paidExpensesTotal)</div>
                 </div>

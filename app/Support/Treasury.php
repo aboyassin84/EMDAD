@@ -11,20 +11,36 @@ class Treasury
 {
     public static function depositsTotal(): float
     {
-        return Money::round(TreasuryDeposit::query()->sum('amount'));
+        return Money::round(
+            TreasuryDeposit::query()
+                ->where(function ($query) {
+                    $query->whereDoesntHave('claim')
+                        ->orWhereHas('claim', fn ($claim) => $claim->where('type', 'funding'));
+                })
+                ->sum('amount')
+        );
     }
 
     public static function paidInvoicesTotal(): float
     {
         return Money::round(
-            PurchaseInvoice::query()->where('payment_status', 'paid')->sum('total_cost')
+            PurchaseInvoice::query()
+                ->where('payment_status', 'paid')
+                ->where(function ($query) {
+                    $query->whereNull('financial_claim_id')
+                        ->orWhereHas('claim', fn ($claim) => $claim->where('type', '!=', 'suppliers'));
+                })
+                ->sum('total_cost')
         );
     }
 
     public static function paidExpensesTotal(): float
     {
         return Money::round(
-            GeneralExpense::query()->where('payment_status', 'paid')->sum('amount')
+            GeneralExpense::query()
+                ->where('payment_status', 'paid')
+                ->whereDoesntHave('claimExpenses')
+                ->sum('amount')
         );
     }
 
@@ -60,20 +76,11 @@ class Treasury
                 continue;
             }
 
-            $inDesc = 'وارد مطالبة '.$claim->number.' — '.$project;
-            if ($claim->isFunding()) {
-                $inDesc = 'وارد تمويل '.$claim->number.' — '.$project;
+            if (! $claim->isFunding()) {
+                continue;
             }
 
-            $rows->push(self::row($date, $pair.'-1', 'in', 'وارد', $source, $number, $inDesc, $amount, 0, $project));
-
-            $hasOut = ($claim->isSuppliers() && $claim->purchaseInvoice) || (! $claim->isSuppliers() && ! $claim->isFunding());
-            if ($hasOut) {
-                $outDesc = $claim->isSuppliers()
-                    ? 'صرف مطالبة موردين '.$claim->number.' — '.$project
-                    : 'صرف مطالبة '.$claim->number.' — '.$project;
-                $rows->push(self::row($date, $pair.'-2', 'out', 'صادر', $source, $number, $outDesc, 0, $amount, $project));
-            }
+            $rows->push(self::row($date, $pair.'-1', 'in', 'وارد', $source, $number, 'وارد تمويل '.$claim->number.' — '.$project, $amount, 0, $project));
         }
 
         foreach (PurchaseInvoice::query()

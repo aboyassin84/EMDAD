@@ -61,6 +61,14 @@ class GeneralExpense extends Model
         ]);
     }
 
+    public function markUnpaid(): void
+    {
+        $this->update([
+            'payment_status' => 'unpaid',
+            'paid_at' => null,
+        ]);
+    }
+
     public static function nextNumber(): string
     {
         $year = now()->format('Y');

@@ -224,7 +224,7 @@ class ClaimController extends Controller
             });
 
             $message = $request->boolean('settle_now')
-                ? 'تم إصدار مطالبة الموردين وتسجيل الاستلام في الخزينة.'
+                ? 'تم إصدار مطالبة الموردين وتسجيل الاستلام. التحويل للمورد لا يدخل الخزينة.'
                 : 'تم إصدار مطالبة الموردين. اطبعها للإدارة ثم أكّد الاستلام بعد تحصيل المبلغ.';
 
             return redirect()->route('claims.show', $claim)->with('success', $message);
@@ -358,7 +358,11 @@ class ClaimController extends Controller
             $this->settleClaim($claim, (float) $data['received_amount']);
         });
 
-        return back()->with('success', 'تم تسجيل الاستلام بمبلغ '.$data['received_amount'].' وإضافته إلى الخزينة.');
+        $message = $claim->isFunding()
+            ? 'تم تسجيل الاستلام بمبلغ '.$data['received_amount'].' وإضافته إلى الخزينة.'
+            : 'تم تسجيل الاستلام بمبلغ '.$data['received_amount'].'. التحويل للمورد لا يدخل الخزينة.';
+
+        return back()->with('success', $message);
     }
 
     private function receivedAmount(Request $request, float $fallback): float
@@ -394,20 +398,57 @@ class ClaimController extends Controller
         }
 
         $kind = $claim->typeLabel();
-        $deposit = TreasuryDeposit::create([
-            'number' => TreasuryDeposit::nextNumber(),
-            'amount' => $received,
-            'deposit_date' => $claim->claim_date->toDateString(),
-            'description' => 'استلام مطالبة '.$kind.' '.$claim->number.' (مطالب به '.\App\Support\Money::format($claim->total_cost).')',
-            'created_by' => auth()->id(),
-        ]);
+        $depositId = null;
+        if ($claim->isFunding()) {
+            $deposit = TreasuryDeposit::create([
+                'number' => TreasuryDeposit::nextNumber(),
+                'amount' => $received,
+                'deposit_date' => $claim->claim_date->toDateString(),
+                'description' => 'استلام مطالبة '.$kind.' '.$claim->number.' (مطالب به '.\App\Support\Money::format($claim->total_cost).')',
+                'created_by' => auth()->id(),
+            ]);
+            $depositId = $deposit->id;
+        }
 
         $claim->update([
             'status' => 'settled',
             'settled_at' => now(),
             'received_amount' => $received,
-            'treasury_deposit_id' => $deposit->id,
+            'treasury_deposit_id' => $depositId,
         ]);
+    }
+
+    public function unsettle(FinancialClaim $claim): RedirectResponse
+    {
+        if (! $claim->canUnsettle()) {
+            return back()->with('error', 'لا يمكن التراجع عن الاستلام بعد إصدار فاتورة لهذه المطالبة.');
+        }
+
+        DB::transaction(function () use ($claim) {
+            $claim->load(['expenses.expense', 'invoices.invoice', 'deposit']);
+
+            foreach ($claim->expenses as $row) {
+                $row->expense?->markUnpaid();
+            }
+
+            foreach ($claim->invoices as $row) {
+                $row->invoice?->update([
+                    'payment_status' => 'unpaid',
+                    'paid_at' => null,
+                ]);
+            }
+
+            $deposit = $claim->deposit;
+            $claim->update([
+                'status' => 'issued',
+                'settled_at' => null,
+                'received_amount' => null,
+                'treasury_deposit_id' => null,
+            ]);
+            $deposit?->delete();
+        });
+
+        return back()->with('success', 'تم التراجع عن تأكيد الاستلام. المطالبة عادت صادرة.');
     }
 
     public function destroy(FinancialClaim $claim): RedirectResponse
