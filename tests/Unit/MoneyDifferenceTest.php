@@ -7,16 +7,17 @@ use PHPUnit\Framework\TestCase;
 
 class MoneyDifferenceTest extends TestCase
 {
-    public function test_five_millimes_is_not_a_material_difference(): void
+    public function test_less_than_five_is_not_a_material_difference(): void
     {
-        $this->assertFalse(Money::isMaterialDifference(226150.005, 226150));
         $this->assertFalse(Money::isMaterialDifference(0.005));
         $this->assertFalse(Money::isMaterialDifference(1));
+        $this->assertFalse(Money::isMaterialDifference(4.999));
+        $this->assertFalse(Money::isMaterialDifference(226154.005, 226150));
     }
 
-    public function test_more_than_one_dinar_is_material(): void
+    public function test_five_or_more_is_material(): void
     {
-        $this->assertTrue(Money::isMaterialDifference(1.001));
-        $this->assertTrue(Money::isMaterialDifference(527152, 527150));
+        $this->assertTrue(Money::isMaterialDifference(5));
+        $this->assertTrue(Money::isMaterialDifference(527155, 527150));
     }
 }

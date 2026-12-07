@@ -11,6 +11,22 @@
     @can('إضافة')
     <a href="{{ route('claims.create', ['fresh' => 1]) }}" class="btn btn-primary mb-3 w-100">إصدار مطالبة جديدة</a>
     @endcan
+    <form class="row g-2 mb-3 filter-bar" method="GET">
+        <div class="col-md-6">
+            <select name="supplier_id" class="form-select js-tom-select" placeholder="ابحث باسم المورد">
+                <option value="">كل الموردين</option>
+                @foreach ($suppliers as $supplier)
+                    <option value="{{ $supplier->id }}" @selected((int) $supplierId === (int) $supplier->id)>{{ $supplier->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-1">
+            <button class="btn btn-dark flex-grow-1">عرض مطالبات المورد</button>
+            @if ($supplierId)
+                <a href="{{ route('claims.index') }}" class="btn btn-outline-dark">الكل</a>
+            @endif
+        </div>
+    </form>
     <div class="emdad-panel">
         <div class="table-responsive">
             <table class="table table-bordered table-striped text-center DataTable">
@@ -40,7 +56,11 @@
                             <td>{{ $claim->project->name ?? '—' }}</td>
                             <td>
                                 @if ($claim->isSuppliers())
+                                    @php $supplierNames = $claim->suppliers->pluck('supplier_name')->unique()->filter()->values(); @endphp
                                     {{ $claim->suppliers_count }} مورد
+                                    @if ($supplierNames->isNotEmpty())
+                                        <div class="small text-muted text-truncate mx-auto" style="max-width: 280px" title="{{ $supplierNames->implode('، ') }}">{{ $supplierNames->implode('، ') }}</div>
+                                    @endif
                                 @elseif ($claim->isInvoices())
                                     {{ $claim->invoices_count }} فاتورة
                                 @elseif ($claim->isExpenses())

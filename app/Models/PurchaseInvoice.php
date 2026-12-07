@@ -84,7 +84,7 @@ class PurchaseInvoice extends Model
     {
         $this->loadMissing('shortfalls');
 
-        return $this->shortfalls->filter(fn ($row) => (float) $row->amount > Money::IGNORE_DIFFERENCE);
+        return $this->shortfalls->filter(fn ($row) => (float) $row->amount >= Money::IGNORE_DIFFERENCE);
     }
 
     public function recordSupplierShortfalls(): void
@@ -109,7 +109,7 @@ class PurchaseInvoice extends Model
             $goods = Money::round($lines->sum(fn ($line) => (float) $line->line_cost));
             $paid = (float) ($claimed[$supplierId] ?? 0);
             $gap = Money::round($goods - $paid);
-            if ($gap <= Money::IGNORE_DIFFERENCE) {
+            if ($gap < Money::IGNORE_DIFFERENCE) {
                 continue;
             }
 

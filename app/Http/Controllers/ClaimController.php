@@ -21,15 +21,25 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ClaimController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        $claims = FinancialClaim::with(['purchaseInvoice', 'project'])
+        $supplierId = $request->integer('supplier_id') ?: null;
+
+        $claims = FinancialClaim::with(['purchaseInvoice', 'project', 'suppliers'])
             ->withCount(['invoices', 'expenses', 'suppliers'])
+            ->when($supplierId, function ($query) use ($supplierId) {
+                $query->where(function ($inner) use ($supplierId) {
+                    $inner->whereHas('suppliers', fn ($rows) => $rows->where('supplier_id', $supplierId))
+                        ->orWhereHas('purchaseInvoice.items', fn ($items) => $items->where('supplier_id', $supplierId));
+                });
+            })
             ->latest('claim_date')
             ->latest('id')
             ->get();
 
-        return view('claims.index', compact('claims'));
+        $suppliers = Supplier::orderBy('name')->get();
+
+        return view('claims.index', compact('claims', 'suppliers', 'supplierId'));
     }
 
     public function create(): View
