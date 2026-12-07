@@ -18,21 +18,34 @@
     </div>
     <div class="doc-files">
         @forelse ($files as $attachment)
-            <div class="doc-file">
-                <a href="{{ route('claims.attachments.download', [$claim, $attachment]) }}">
+            @php
+                $ext = strtolower(pathinfo((string) $attachment->original_name, PATHINFO_EXTENSION));
+                $bytes = (int) $attachment->size;
+                $sizeLabel = $bytes >= 1048576
+                    ? number_format($bytes / 1048576, 1).' م.ب'
+                    : ($bytes >= 1024 ? number_format($bytes / 1024, 0).' ك.ب' : $bytes.' بايت');
+                $typeLabel = $attachment->isImage() ? 'صورة' : (strtoupper($ext ?: 'ملف'));
+            @endphp
+            <div class="doc-file {{ $attachment->isImage() ? 'is-image' : 'is-file' }}">
+                <a class="doc-file-preview" href="{{ route('claims.attachments.download', [$claim, $attachment]) }}" title="تحميل">
                     @if ($attachment->isImage())
                         <img src="{{ asset('storage/'.$attachment->file_path) }}" alt="">
                     @else
-                        <i class="fas fa-file fa-2x"></i>
+                        <i class="fas {{ $ext === 'pdf' ? 'fa-file-pdf' : 'fa-file' }}"></i>
+                        <span>{{ $typeLabel }}</span>
                     @endif
-                    <div class="text-truncate">{{ $attachment->original_name }}</div>
                 </a>
-                <div class="d-flex flex-wrap gap-1 mt-1 justify-content-center">
-                    <a href="{{ route('claims.attachments.print', [$claim, $attachment]) }}" class="btn btn-sm btn-outline-dark py-0" target="_blank">طباعة</a>
-                    <form action="{{ route('claims.attachments.destroy', [$claim, $attachment]) }}" method="POST">
-                        @csrf @method('DELETE')
-                        <button class="btn btn-sm btn-outline-danger py-0">حذف</button>
-                    </form>
+                <div class="doc-file-body">
+                    <div class="doc-file-name" title="{{ $attachment->original_name }}">{{ $attachment->original_name }}</div>
+                    <div class="doc-file-meta">{{ $typeLabel }} · {{ $sizeLabel }}</div>
+                    <div class="doc-file-actions">
+                        <a href="{{ route('claims.attachments.download', [$claim, $attachment]) }}" class="doc-act">تحميل</a>
+                        <a href="{{ route('claims.attachments.print', [$claim, $attachment]) }}" class="doc-act" target="_blank">طباعة</a>
+                        <form action="{{ route('claims.attachments.destroy', [$claim, $attachment]) }}" method="POST">
+                            @csrf @method('DELETE')
+                            <button class="doc-act is-danger">حذف</button>
+                        </form>
+                    </div>
                 </div>
             </div>
         @empty
@@ -46,12 +59,18 @@
             @if (! empty($handoverId))
                 <input type="hidden" name="invoice_handover_id" value="{{ $handoverId }}">
             @endif
-            @if ($supplierId)
-                <input type="file" name="supplier_files[{{ $supplierId }}][{{ $supplierInput }}][]" class="form-control" multiple accept="image/*,.pdf" required>
-            @else
-                <input type="file" name="attachments[]" class="form-control" multiple accept="image/*,.pdf" required>
-            @endif
-            <button class="btn btn-dark">رفع الملف</button>
+            <label class="doc-pick">
+                @if ($supplierId)
+                    <input type="file" name="supplier_files[{{ $supplierId }}][{{ $supplierInput }}][]" multiple accept="image/*,.pdf" required
+                        onchange="this.parentNode.querySelector('.doc-pick-name').textContent = this.files.length ? [].map.call(this.files, function (f) { return f.name; }).join('، ') : 'لم يُختر ملف'">
+                @else
+                    <input type="file" name="attachments[]" multiple accept="image/*,.pdf" required
+                        onchange="this.parentNode.querySelector('.doc-pick-name').textContent = this.files.length ? [].map.call(this.files, function (f) { return f.name; }).join('، ') : 'لم يُختر ملف'">
+                @endif
+                <span class="doc-pick-btn">اختيار ملف</span>
+                <span class="doc-pick-name">لم يُختر ملف</span>
+            </label>
+            <button class="btn btn-emdad-save">رفع الملف</button>
         </form>
     @endcan
     @if (! empty($printUrl))
