@@ -8,6 +8,12 @@
         <div class="small mt-1 opacity-75">مطالبة موردين لتحصيل الأسعار المعتمدة ثم الشراء، أو تمويل، أو مصروفات</div>
     </div>
     @include('partials.alerts')
+    @include('reports.partials.stats', ['cards' => [
+        ['label' => 'عدد المطالبات', 'value' => $stats['count'], 'tone' => 'original'],
+        ['label' => 'إجمالي قيمة المطالبات', 'value' => \App\Support\Money::format($stats['total']), 'tone' => 'after'],
+        ['label' => 'بدون فاتورة', 'value' => $stats['pending_count'], 'tone' => 'profit'],
+        ['label' => 'قيمة المطالبات بدون فاتورة', 'value' => \App\Support\Money::format($stats['pending_total']), 'tone' => 'original'],
+    ]])
     @can('إضافة')
     <a href="{{ route('claims.create', ['fresh' => 1]) }}" class="btn btn-primary mb-3 w-100">إصدار مطالبة جديدة</a>
     @endcan

@@ -11,6 +11,7 @@ use App\Models\PurchaseInvoice;
 use App\Models\Category;
 use App\Models\Supplier;
 use App\Models\TreasuryDeposit;
+use App\Support\Money;
 use App\Support\SecureUpload;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,8 +39,15 @@ class ClaimController extends Controller
             ->get();
 
         $suppliers = Supplier::orderBy('name')->get();
+        $withoutInvoice = $claims->filter(fn ($claim) => $claim->isSuppliers() && $claim->needsPurchaseInvoice() && ! $claim->purchaseInvoice);
+        $stats = [
+            'count' => $claims->count(),
+            'total' => Money::round($claims->sum('total_cost')),
+            'pending_count' => $withoutInvoice->count(),
+            'pending_total' => Money::round($withoutInvoice->sum('total_cost')),
+        ];
 
-        return view('claims.index', compact('claims', 'suppliers', 'supplierId'));
+        return view('claims.index', compact('claims', 'suppliers', 'supplierId', 'stats'));
     }
 
     public function create(): View
