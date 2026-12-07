@@ -125,9 +125,8 @@
         ])
     </div>
 
-    @if (! $multiProject)
-        @php $shownAdmin = []; @endphp
-        @foreach ($invoices as $invoice)
+    @php $shownAdmin = []; @endphp
+    @foreach ($invoices as $invoice)
             @php
                 $claim = $invoice->claim;
                 $claimFiles = $claim?->attachments ?? collect();
@@ -184,8 +183,7 @@
                     @include('reports.partials.photo-page', ['title' => 'التحويل البنكي — '.$name, 'attachment' => $attachment])
                 @endforeach
             @endforeach
-        @endforeach
-    @endif
+    @endforeach
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>
