@@ -67,7 +67,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/claims/{claim}/expenses/{expenseLine}', [ClaimController::class, 'destroyExpense'])->name('claims.expenses.destroy');
     Route::post('/claims/{claim}/attachments', [ClaimController::class, 'storeAttachments'])->name('claims.attachments.store');
     Route::delete('/claims/{claim}/attachments/{attachment}', [ClaimController::class, 'destroyAttachment'])->name('claims.attachments.destroy');
-    Route::get('/claims/{claim}/attachments/{attachment}/print', [ClaimController::class, 'printAttachment'])->name('claims.attachments.print');
+    Route::get('/claims/{claim}/attachments/{attachment}/open', [ClaimController::class, 'printAttachment'])->name('claims.attachments.print');
+    Route::get('/claims/{claim}/attachments/{attachment}/file', [ClaimController::class, 'inlineAttachment'])->name('claims.attachments.file');
     Route::get('/claims/{claim}/attachments/{attachment}', [ClaimController::class, 'downloadAttachment'])->name('claims.attachments.download');
     Route::resource('claims', ClaimController::class)->except(['edit', 'update']);
 

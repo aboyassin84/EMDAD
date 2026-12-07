@@ -914,6 +914,19 @@ class ClaimController extends Controller
         return Storage::disk('public')->download($attachment->file_path, $attachment->original_name);
     }
 
+    public function inlineAttachment(FinancialClaim $claim, Attachment $attachment): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        abort_unless($attachment->attachable_id === $claim->id && $attachment->attachable_type === $claim->getMorphClass(), 404);
+        abort_unless(Storage::disk('public')->exists($attachment->file_path), 404);
+
+        $name = str_replace(['"', "\r", "\n"], '', (string) $attachment->original_name);
+
+        return response()->file(Storage::disk('public')->path($attachment->file_path), [
+            'Content-Type' => $attachment->mime_type ?: 'application/octet-stream',
+            'Content-Disposition' => 'inline; filename="'.$name.'"',
+        ]);
+    }
+
     public function printAttachment(FinancialClaim $claim, Attachment $attachment): View
     {
         abort_unless($attachment->attachable_id === $claim->id && $attachment->attachable_type === $claim->getMorphClass(), 404);

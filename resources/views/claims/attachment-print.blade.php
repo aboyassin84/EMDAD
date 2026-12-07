@@ -35,10 +35,11 @@
             <span>{{ $claim->number }}</span>
             {{ $attachment->kindLabel() }} — {{ $attachment->original_name }}
         </div>
+        @php $fileUrl = route('claims.attachments.file', [$claim, $attachment]); @endphp
         @if ($attachment->isImage())
-            <img class="doc" src="{{ asset('storage/'.$attachment->file_path) }}" alt="{{ $attachment->original_name }}">
+            <img class="doc" src="{{ $fileUrl }}" alt="{{ $attachment->original_name }}" onload="window.print()">
         @elseif (str_contains((string) $attachment->mime_type, 'pdf') || str_ends_with(strtolower($attachment->original_name), '.pdf'))
-            <iframe class="doc" src="{{ asset('storage/'.$attachment->file_path) }}" title="{{ $attachment->original_name }}"></iframe>
+            <iframe class="doc" src="{{ $fileUrl }}" title="{{ $attachment->original_name }}"></iframe>
         @else
             <p>هذا النوع يُفتح للتحميل ثم الطباعة من البرنامج.</p>
             <a href="{{ route('claims.attachments.download', [$claim, $attachment]) }}">تحميل الملف</a>
