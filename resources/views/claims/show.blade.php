@@ -272,10 +272,10 @@
                     <a href="{{ route('invoices.handover', $linked) }}">طباعة محضر للمتبقّي</a>
                 </div>
             @endif
-            @if ($linked->shortfalls->isNotEmpty())
+            @if ($linked->notableShortfalls()->isNotEmpty())
                 <div class="alert alert-info fw-bold">
                     فُتح استكمال لاحق:
-                    @foreach ($linked->shortfalls as $gap)
+                    @foreach ($linked->notableShortfalls() as $gap)
                         {{ $gap->supplier?->name ?? 'مورد' }} بفارق @money($gap->amount){{ $loop->last ? '' : '، ' }}
                     @endforeach
                 </div>

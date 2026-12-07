@@ -70,14 +70,21 @@ class PurchaseInvoice extends Model
         $this->claim->loadMissing('suppliers');
         $this->loadMissing('shortfalls');
 
-        $expected = Money::round($this->claim->goodsSupplierTotal() + (float) $this->shortfalls->sum('amount'));
+        $expected = Money::round($this->claim->goodsSupplierTotal() + (float) $this->notableShortfalls()->sum('amount'));
 
-        return $this->originalGoodsCost() !== $expected;
+        return Money::isMaterialDifference($this->originalGoodsCost(), $expected);
     }
 
     public function shortfalls()
     {
         return $this->hasMany(SupplierShortfall::class, 'source_invoice_id');
+    }
+
+    public function notableShortfalls()
+    {
+        $this->loadMissing('shortfalls');
+
+        return $this->shortfalls->filter(fn ($row) => (float) $row->amount > Money::IGNORE_DIFFERENCE);
     }
 
     public function recordSupplierShortfalls(): void
@@ -102,7 +109,7 @@ class PurchaseInvoice extends Model
             $goods = Money::round($lines->sum(fn ($line) => (float) $line->line_cost));
             $paid = (float) ($claimed[$supplierId] ?? 0);
             $gap = Money::round($goods - $paid);
-            if ($gap <= 0.0005) {
+            if ($gap <= Money::IGNORE_DIFFERENCE) {
                 continue;
             }
 

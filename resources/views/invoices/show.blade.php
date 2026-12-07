@@ -33,10 +33,10 @@
             <div>مرتبطة بالمطالبة <a href="{{ route('claims.show', $invoice->claim) }}" class="text-warning fw-bold">{{ $invoice->claim->number }}</a> بقيمة @money($invoice->claim->total_cost)</div>
             <a href="{{ route('claims.show', $invoice->claim) }}" class="btn btn-sm btn-outline-light">عرض المطالبة</a>
         </div>
-        @if ($invoice->shortfalls->isNotEmpty())
+        @if ($invoice->notableShortfalls()->isNotEmpty())
             <div class="alert alert-info fw-bold">
                 تم حفظ فرق السعر كاستكمال لمطالبة قادمة:
-                @foreach ($invoice->shortfalls as $gap)
+                @foreach ($invoice->notableShortfalls() as $gap)
                     {{ $gap->supplier?->name ?? 'مورد' }} @money($gap->amount){{ $loop->last ? '' : '، ' }}
                 @endforeach
             </div>

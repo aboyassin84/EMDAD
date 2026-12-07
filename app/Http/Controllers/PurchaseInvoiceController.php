@@ -410,8 +410,8 @@ class PurchaseInvoiceController extends Controller
             ? 'تم إصدار فاتورة الشراء '.$invoice->number.' وربطها بالمطالبة '.($claim?->number ?? '').'. ارفع مستندات الموردين من صفحة المستندات.'
             : 'تم تحديث الفاتورة '.$invoice->number.' لتشمل كل الأصناف.';
 
-        if ($invoice->shortfalls->isNotEmpty()) {
-            $bits = $invoice->shortfalls->map(fn ($gap) => ($gap->supplier?->name ?? 'مورد').' '.number_format((float) $gap->amount, 3, '.', ''));
+        if ($invoice->notableShortfalls()->isNotEmpty()) {
+            $bits = $invoice->notableShortfalls()->map(fn ($gap) => ($gap->supplier?->name ?? 'مورد').' '.number_format((float) $gap->amount, 3, '.', ''));
             $message .= ' فُتح استكمال لاحق: '.$bits->implode('، ').'.';
         }
 

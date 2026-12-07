@@ -499,8 +499,8 @@
         (claimSuppliers || []).forEach(function (sup) {
             const entered = bySupplier[String(sup.id)] || 0;
             const row = document.querySelector('[data-supplier-row="' + sup.id + '"]');
-            const over = entered - sup.amount > 0.0005;
-            const matched = Math.abs(entered - sup.amount) <= 0.0005;
+            const over = entered - sup.amount > 1;
+            const matched = Math.abs(entered - sup.amount) <= 1;
             if (row) {
                 row.classList.toggle('is-unbalanced', !matched);
                 row.classList.toggle('is-balanced', matched);
@@ -512,7 +512,7 @@
                 warnMessages.push(sup.name + ': المدخل ' + money(entered) + ' وأصل المطالبة ' + money(sup.amount));
             }
         });
-        if (claimAmount !== null && cost > 0 && Math.abs(cost - claimAmount) > 0.0005 && !overMessages.length) {
+        if (claimAmount !== null && cost > 0 && Math.abs(cost - claimAmount) > 1 && !overMessages.length) {
             warnMessages.unshift('أصل الأصناف (' + money(cost) + ') لا يساوي أصل المطالبة (' + money(claimAmount) + ').');
         }
         const status = document.getElementById('invoiceFormStatus');
