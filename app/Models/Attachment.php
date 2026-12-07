@@ -14,6 +14,7 @@ class Attachment extends Model
         'size',
         'kind',
         'supplier_id',
+        'financial_claim_supplier_id',
         'invoice_handover_id',
         'uploaded_by',
     ];
@@ -31,6 +32,11 @@ class Attachment extends Model
     public function supplier()
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    public function claimSupplier()
+    {
+        return $this->belongsTo(FinancialClaimSupplier::class, 'financial_claim_supplier_id');
     }
 
     public function handover()

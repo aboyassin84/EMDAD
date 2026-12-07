@@ -37,7 +37,7 @@
                                 <td class="text-danger text-start small">{{ implode('، ', $row->gaps) }}</td>
                                 <td>
                                     @forelse ($row->suppliers as $supplier)
-                                        <a class="btn btn-sm btn-outline-dark mb-1" href="{{ route('claims.documents', ['claim' => $row->claim, 'supplier' => $supplier['id']]) }}">
+                                        <a class="btn btn-sm btn-outline-dark mb-1" href="{{ route('claims.documents', ['claim' => $row->claim, 'line' => $supplier['line_id'] ?? null, 'supplier' => $supplier['id']]) }}">
                                             {{ $supplier['name'] }}
                                         </a>
                                     @empty

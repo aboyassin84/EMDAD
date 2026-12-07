@@ -234,6 +234,34 @@ class FinancialClaim extends Model
         ]);
     }
 
+    public function documentsForSupplierLine($row, string $kind)
+    {
+        $files = $this->relationLoaded('attachments') ? $this->attachments : $this->attachments()->get();
+        $byLine = $files->where('kind', $kind)->where('financial_claim_supplier_id', $row->id);
+        if ($byLine->isNotEmpty()) {
+            return $byLine->values();
+        }
+
+        $sameLines = $this->suppliers->where('supplier_id', $row->supplier_id)->values();
+        $unassigned = $files->where('kind', $kind)
+            ->where('supplier_id', $row->supplier_id)
+            ->filter(fn ($file) => empty($file->financial_claim_supplier_id))
+            ->values();
+
+        if ($sameLines->count() <= 1) {
+            $invoiceFiles = $this->purchaseInvoice?->attachments ?? collect();
+
+            return $unassigned
+                ->concat($invoiceFiles->where('kind', $kind)->where('supplier_id', $row->supplier_id))
+                ->values();
+        }
+
+        $index = $sameLines->search(fn ($line) => (int) $line->id === (int) $row->id);
+        $picked = $index === false ? null : $unassigned->get($index);
+
+        return collect($picked ? [$picked] : []);
+    }
+
     public function missingDocuments(): array
     {
         if (! $this->isSuppliers() || ! $this->isSettled()) {
@@ -241,8 +269,6 @@ class FinancialClaim extends Model
         }
 
         $files = $this->relationLoaded('attachments') ? $this->attachments : $this->attachments()->get();
-        $invoiceFiles = $this->purchaseInvoice?->attachments ?? collect();
-        $all = $files->concat($invoiceFiles);
         $general = [];
 
         if ($files->where('kind', 'original_claim')->isEmpty()) {
@@ -271,20 +297,30 @@ class FinancialClaim extends Model
         }
 
         $suppliers = [];
+        $dupCounts = $this->suppliers->groupBy('supplier_id')->map->count();
+        $dupIndex = [];
         foreach ($this->suppliers as $row) {
             $sid = (int) $row->supplier_id;
-            $name = $row->supplier_name;
+            $dupIndex[$sid] = ($dupIndex[$sid] ?? 0) + 1;
+            $label = $row->supplier_name;
+            if (($dupCounts[$sid] ?? 1) > 1) {
+                $label .= ' — فاتورة '.$dupIndex[$sid];
+            }
+            if ($row->description) {
+                $label .= ' ('.$row->description.')';
+            }
             $items = [];
-            if (! $row->isCompletion() && $this->purchaseInvoice && $all->where('supplier_id', $sid)->where('kind', 'invoice_copy')->isEmpty()) {
+            if (! $row->isCompletion() && $this->purchaseInvoice && $this->documentsForSupplierLine($row, 'invoice_copy')->isEmpty()) {
                 $items[] = 'فاتورة المورد الأصلية';
             }
-            if ($all->where('supplier_id', $sid)->where('kind', 'transfer')->isEmpty()) {
+            if ($this->documentsForSupplierLine($row, 'transfer')->isEmpty()) {
                 $items[] = $row->isCompletion() ? 'تحويل الاستكمال' : 'التحويل البنكي';
             }
             if ($items !== []) {
                 $suppliers[] = [
                     'id' => $sid,
-                    'name' => $name,
+                    'line_id' => $row->id,
+                    'name' => $label,
                     'gaps' => $items,
                 ];
             }

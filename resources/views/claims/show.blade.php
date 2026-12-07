@@ -43,7 +43,7 @@
     <div class="claim-hero">
         <div class="claim-hero-amt">
             <div class="label">قيمة المطالبة</div>
-            <div class="value">@money($claim->total_cost)</div>
+            <div class="value" id="claimHeroAmount">@money($claim->total_cost)</div>
             <div class="hint">المبلغ المطالب به</div>
         </div>
         <div class="claim-hero-grid">
@@ -479,10 +479,17 @@ function sumClaimExpenses(){
 @push('scripts')
 <script>
 function money(n){ return (Math.round(n*1000)/1000).toFixed(3); }
+function moneyComma(n){
+    const parts = money(n).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.join('.');
+}
 function sumSuppliers(){
     const t = window.emdadSupplierCredit ? window.emdadSupplierCredit.applyAll() : 0;
     const el = document.getElementById('cCost');
-    if (el) el.textContent = money(t);
+    if (el) el.textContent = moneyComma(t);
+    const hero = document.getElementById('claimHeroAmount');
+    if (hero) hero.textContent = moneyComma(t);
 }
 (function () {
     const body = document.getElementById('claimSuppliersBody');
@@ -579,7 +586,12 @@ function sumSuppliers(){
     }
 
     document.getElementById('addClaimSupplier')?.addEventListener('click', function () { addRow(); });
-    document.querySelectorAll('.claim-amt').forEach(function (el) { el.addEventListener('input', sumSuppliers); });
+    body.addEventListener('input', function (event) {
+        if (event.target.closest('.claim-amt, .claim-completion')) sumSuppliers();
+    });
+    body.addEventListener('change', function (event) {
+        if (event.target.closest('.claim-amt, .claim-completion, .claim-supplier')) sumSuppliers();
+    });
     window.addClaimSupplierRow = addRow;
 
     const draftKey = @json('claim.show.'.$claim->id);

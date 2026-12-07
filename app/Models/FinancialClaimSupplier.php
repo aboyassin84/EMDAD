@@ -50,4 +50,9 @@ class FinancialClaimSupplier extends Model
     {
         return $this->belongsTo(SupplierShortfall::class, 'supplier_shortfall_id');
     }
+
+    public function attachments()
+    {
+        return $this->hasMany(Attachment::class, 'financial_claim_supplier_id');
+    }
 }

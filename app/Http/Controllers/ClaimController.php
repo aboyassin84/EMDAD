@@ -361,8 +361,9 @@ class ClaimController extends Controller
         $claim->load(['project', 'suppliers.supplier', 'attachments.supplier', 'purchaseInvoice.attachments', 'purchaseInvoice.returns', 'purchaseInvoice.handovers.attachments']);
         $gaps = $claim->attachmentGaps();
         $focusSupplier = (int) request('supplier');
+        $focusLine = (int) request('line');
 
-        return view('claims.documents', compact('claim', 'gaps', 'focusSupplier'));
+        return view('claims.documents', compact('claim', 'gaps', 'focusSupplier', 'focusLine'));
     }
 
     public function print(FinancialClaim $claim): View
@@ -857,18 +858,26 @@ class ClaimController extends Controller
             return;
         }
         $kinds = ['invoice' => 'invoice_copy', 'transfer' => 'transfer'];
-        foreach ($bags as $supplierId => $filesByKind) {
-            $supplierId = (int) $supplierId;
-            if ($supplierId < 1 || ! is_array($filesByKind)) {
+        foreach ($bags as $lineId => $filesByKind) {
+            $lineId = (int) $lineId;
+            if ($lineId < 1 || ! is_array($filesByKind)) {
+                continue;
+            }
+            $line = $claim->suppliers()->whereKey($lineId)->first();
+            if (! $line) {
                 continue;
             }
             foreach ($kinds as $input => $kind) {
                 $files = $filesByKind[$input] ?? null;
                 SecureUpload::storeMany(
                     is_array($files) ? $files : null,
-                    'claims/'.$claim->id.'/suppliers/'.$supplierId,
+                    'claims/'.$claim->id.'/lines/'.$line->id,
                     $claim,
-                    ['kind' => $kind, 'supplier_id' => $supplierId]
+                    [
+                        'kind' => $kind,
+                        'supplier_id' => $line->supplier_id,
+                        'financial_claim_supplier_id' => $line->id,
+                    ]
                 );
             }
         }

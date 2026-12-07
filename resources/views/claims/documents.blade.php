@@ -25,9 +25,9 @@
     }
     foreach ($claim->suppliers as $row) {
         if (! $row->isCompletion()) {
-            $slots->push($claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'invoice_copy')->isNotEmpty());
+            $slots->push($claim->documentsForSupplierLine($row, 'invoice_copy')->isNotEmpty());
         }
-        $slots->push($claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'transfer')->isNotEmpty());
+        $slots->push($claim->documentsForSupplierLine($row, 'transfer')->isNotEmpty());
     }
     $done = $slots->filter()->count();
     $total = max(1, $slots->count());
@@ -111,19 +111,39 @@
     @endif
 
     @if ($claim->isSuppliers() && $claim->suppliers->isNotEmpty())
+        @php
+            $dupCounts = $claim->suppliers->groupBy('supplier_id')->map->count();
+            $dupIndex = [];
+        @endphp
         @foreach ($claim->suppliers as $row)
-            <div class="emdad-panel mb-3 js-supplier-docs {{ (int) ($focusSupplier ?? 0) === (int) $row->supplier_id ? 'is-doc-target' : '' }}" id="supplier-{{ $row->supplier_id }}">
-                <div class="emdad-panel-head">{{ $row->supplier_name }}@if ($row->isCompletion()) — استكمال فرق سعر@endif</div>
+            @php
+                $sid = (int) $row->supplier_id;
+                $dupIndex[$sid] = ($dupIndex[$sid] ?? 0) + 1;
+                $isTarget = (int) ($focusLine ?? 0) === (int) $row->id
+                    || ((int) ($focusLine ?? 0) === 0 && (int) ($focusSupplier ?? 0) === $sid && $dupIndex[$sid] === 1);
+                $head = $row->supplier_name;
+                if (($dupCounts[$sid] ?? 1) > 1) {
+                    $head .= ' — فاتورة '.$dupIndex[$sid];
+                }
+                if ($row->isCompletion()) {
+                    $head .= ' — استكمال فرق سعر';
+                }
+                if ($row->description) {
+                    $head .= ' ('.$row->description.')';
+                }
+            @endphp
+            <div class="emdad-panel mb-3 js-supplier-docs {{ $isTarget ? 'is-doc-target' : '' }}" id="supplier-line-{{ $row->id }}" data-supplier="{{ $row->supplier_id }}">
+                <div class="emdad-panel-head">{{ $head }}</div>
                 <div class="docs-grid">
                     @unless ($row->isCompletion())
                     @include('claims.partials.doc-slot', [
                         'title' => 'فاتورة المورد الأصلية',
-                        'hint' => 'ارفع صورة أو ملف PDF للفاتورة',
+                        'hint' => 'ارفع صورة أو ملف PDF لسطر هذه الفاتورة فقط',
                         'icon' => 'fa-file-invoice',
                         'kind' => 'invoice_copy',
-                        'supplierId' => $row->supplier_id,
+                        'supplierId' => $row->id,
                         'supplierInput' => 'invoice',
-                        'files' => $claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'invoice_copy'),
+                        'files' => $claim->documentsForSupplierLine($row, 'invoice_copy'),
                     ])
                     @else
                     @include('claims.partials.doc-slot', [
@@ -131,19 +151,19 @@
                         'hint' => 'المذكرة أو المستند الموضّح للفرق',
                         'icon' => 'fa-file-lines',
                         'kind' => 'invoice_copy',
-                        'supplierId' => $row->supplier_id,
+                        'supplierId' => $row->id,
                         'supplierInput' => 'invoice',
-                        'files' => $claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'invoice_copy'),
+                        'files' => $claim->documentsForSupplierLine($row, 'invoice_copy'),
                     ])
                     @endunless
                     @include('claims.partials.doc-slot', [
                         'title' => 'التحويل البنكي',
-                        'hint' => 'صورة التحويل الخاص بهذا المورد فقط',
+                        'hint' => 'صورة التحويل الخاص بهذا السطر فقط',
                         'icon' => 'fa-building-columns',
                         'kind' => 'transfer',
-                        'supplierId' => $row->supplier_id,
+                        'supplierId' => $row->id,
                         'supplierInput' => 'transfer',
-                        'files' => $claim->attachments->where('supplier_id', $row->supplier_id)->where('kind', 'transfer'),
+                        'files' => $claim->documentsForSupplierLine($row, 'transfer'),
                     ])
                 </div>
             </div>
@@ -156,8 +176,11 @@
 <script>
 (function () {
     const params = new URLSearchParams(window.location.search);
+    const line = params.get('line');
     const sid = params.get('supplier');
-    const target = sid ? document.getElementById('supplier-' + sid) : document.querySelector('.is-doc-target');
+    const target = line
+        ? document.getElementById('supplier-line-' + line)
+        : (sid ? document.querySelector('[data-supplier="' + sid + '"]') : document.querySelector('.is-doc-target'));
     if (!target) return;
     target.classList.add('is-doc-target');
     setTimeout(function () {
