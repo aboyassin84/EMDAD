@@ -699,6 +699,7 @@ table.dataTable tbody tr:nth-child(even) td,
 .claim-type-card.type-invoices { background: #eef3fb; border-color: #c5d0e6; }
 .claim-type-card.type-funding { background: #eef8f2; border-color: #b7dcc8; }
 .claim-type-card.type-expenses { background: #fbf7ee; border-color: #ead9a6; }
+.claim-type-card.type-treasury { background: #f4f0ea; border-color: #d9cfc0; }
 .claim-type-card .type-ico {
     width: 38px;
     height: 38px;
@@ -712,6 +713,14 @@ table.dataTable tbody tr:nth-child(even) td,
 .type-invoices .type-ico { background: #1a2140; }
 .type-funding .type-ico { background: #2f7a5c; }
 .type-expenses .type-ico { background: #c9a227; }
+.type-treasury .type-ico { background: #6b5a3c; }
+.claim-type-card.active.type-expenses {
+    background: #c9a227;
+    border-color: #c9a227;
+    color: #1a2140;
+    box-shadow: 0 10px 22px rgba(201, 162, 39, .28);
+}
+.claim-type-card.active.type-expenses .small { color: #3d3010 !important; }
 .claim-type-card.active.type-invoices {
     background: #1a2140;
     border-color: #1a2140;

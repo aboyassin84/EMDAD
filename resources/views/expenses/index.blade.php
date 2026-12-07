@@ -5,7 +5,7 @@
 <div class="container-fluid page-pad">
     <div class="alert text-white text-center fw-bold bg-dark mb-3">
         <h4 class="mb-0"><i class="fas fa-receipt me-2"></i> المصروفات العامة</h4>
-        <div class="small mt-1 opacity-75">نوعان: صرف مباشر من الخزينة الآن، أو حفظ المصروف ثم إضافته داخل مطالبة موردين جديدة عند إصدارها.</div>
+        <div class="small mt-1 opacity-75">صرف من الخزينة الآن، أو حفظ المصروف ثم إصداره في مطالبة مصروفات مستقلة أو إضافته لمطالبة موردين.</div>
     </div>
     @include('partials.alerts')
 

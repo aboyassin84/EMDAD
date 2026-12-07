@@ -3,7 +3,7 @@
 
 @section('content')
 @php
-    $allowed = ['suppliers', 'funding'];
+    $allowed = ['suppliers', 'funding', 'expenses'];
     $type = old('type', request('type'));
     if (! in_array($type, $allowed, true)) {
         $type = 'suppliers';
@@ -22,7 +22,7 @@
             <div class="emdad-panel-head">نوع المطالبة</div>
             <div class="p-3">
                 <div class="row g-3">
-                    <div class="col-md-4">
+                    <div class="col-lg-3 col-md-6">
                         <label class="claim-type-card type-invoices {{ $type === 'suppliers' ? 'active' : '' }}">
                             <input type="radio" name="type" value="suppliers" class="form-check-input" @checked($type === 'suppliers')>
                             <span class="type-ico"><i class="fas fa-truck"></i></span>
@@ -32,7 +32,7 @@
                             </div>
                         </label>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-lg-3 col-md-6">
                         <label class="claim-type-card type-funding {{ $type === 'funding' ? 'active' : '' }}">
                             <input type="radio" name="type" value="funding" class="form-check-input" @checked($type === 'funding')>
                             <span class="type-ico"><i class="fas fa-wallet"></i></span>
@@ -42,12 +42,22 @@
                             </div>
                         </label>
                     </div>
-                    <div class="col-md-4">
-                        <a href="{{ route('expenses.index') }}" class="claim-type-card type-expenses text-decoration-none">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="claim-type-card type-expenses {{ $type === 'expenses' ? 'active' : '' }}">
+                            <input type="radio" name="type" value="expenses" class="form-check-input" @checked($type === 'expenses')>
                             <span class="type-ico"><i class="fas fa-receipt"></i></span>
                             <div>
-                                <strong>مصروف مباشر</strong>
-                                <div class="small text-muted">يُصرف من الخزينة الآن، أو يُحفظ ليُضاف لمطالبة موردين جديدة</div>
+                                <strong>مطالبة مصروفات</strong>
+                                <div class="small text-muted">إصدار مستقل، تحصيل، وتُحسب ضمن إجمالي المطالبات</div>
+                            </div>
+                        </label>
+                    </div>
+                    <div class="col-lg-3 col-md-6">
+                        <a href="{{ route('expenses.index') }}" class="claim-type-card type-treasury text-decoration-none">
+                            <span class="type-ico"><i class="fas fa-vault"></i></span>
+                            <div>
+                                <strong>مصروف من الخزينة</strong>
+                                <div class="small text-muted">صرف مباشر الآن دون مطالبة، أو حفظه لإضافته لاحقاً</div>
                             </div>
                         </a>
                     </div>
@@ -105,14 +115,32 @@
                 <div class="p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-success" id="addClaimSupplier">إضافة مورد</button>
-                        <button type="button" class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#claimExpenseModal">إضافة مصروف</button>
                     </div>
-                    <div class="fw-bold">إجمالي المطالبة: <span id="cCost">0.000</span></div>
+                    <div class="fw-bold">إجمالي الموردين: <span id="sCost">0.000</span></div>
                 </div>
             </div>
+        </div>
 
+        <div id="expensesPane">
+            <div class="row g-3 mb-3" id="expenseClaimMeta">
+                <div class="col-md-7">
+                    <label class="form-label">ربط بمطالبة موردين <span class="text-muted">(اختياري)</span></label>
+                    <select name="related_claim_id" class="form-select" id="relatedClaim">
+                        <option value="">مطالبة مستقلة — بدون ربط</option>
+                        @foreach ($supplierClaims as $linked)
+                            <option value="{{ $linked->id }}" @selected(old('related_claim_id') == $linked->id)>
+                                {{ $linked->number }} — {{ $linked->project->name ?? '—' }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label">نسبة الربح % <span class="text-muted">(اختياري)</span></label>
+                    <input type="number" step="0.001" min="0" max="1000" name="profit_percent" class="form-control" value="{{ old('profit_percent', 0) }}">
+                </div>
+            </div>
             <div class="emdad-panel mb-3">
-                <div class="emdad-panel-head">مصروفات تُضاف مع هذه المطالبة</div>
+                <div class="emdad-panel-head">مصروفات المطالبة</div>
                 <div class="table-responsive">
                     <table class="table table-bordered text-center align-middle mb-0">
                         <thead class="table-dark">
@@ -128,9 +156,13 @@
                         <tbody id="claimExpensesBody"></tbody>
                     </table>
                 </div>
+                <div class="p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-dark" data-bs-toggle="modal" data-bs-target="#claimExpenseModal">إضافة مصروف</button>
+                    <div class="fw-bold">إجمالي المصروفات: <span id="cCost">0.000</span></div>
+                </div>
                 @if ($expenses->isNotEmpty())
-                    <div class="p-3">
-                        <div class="small text-muted mb-2">مصروفات محفوظة وغير مصروفة — أضفها لمطالبة جديدة فقط:</div>
+                    <div class="p-3 pt-0">
+                        <div class="small text-muted mb-2">مصروفات محفوظة وغير مصروفة — أضفها لهذه المطالبة:</div>
                         <div class="d-flex flex-wrap gap-2">
                             @foreach ($expenses->where('payment_status', 'unpaid') as $expense)
                                 <button type="button" class="btn btn-sm btn-outline-secondary add-saved-expense"
@@ -291,10 +323,13 @@
 <script>
 function money(n){ return (Math.round(n*1000)/1000).toFixed(3); }
 function sumSuppliers(){
-    let t = window.emdadSupplierCredit ? window.emdadSupplierCredit.applyAll() : 0;
-    document.querySelectorAll('#claimExpensesBody .claim-exp-amt').forEach(function(el){ t += parseFloat(el.value)||0; });
-    const el = document.getElementById('cCost');
-    if (el) el.textContent = money(t);
+    const s = window.emdadSupplierCredit ? window.emdadSupplierCredit.applyAll() : 0;
+    let e = 0;
+    document.querySelectorAll('#claimExpensesBody .claim-exp-amt').forEach(function(el){ e += parseFloat(el.value)||0; });
+    const sEl = document.getElementById('sCost');
+    const eEl = document.getElementById('cCost');
+    if (sEl) sEl.textContent = money(s);
+    if (eEl) eEl.textContent = money(e);
 }
 function claimType(){
     return document.querySelector('input[name="type"]:checked')?.value || 'suppliers';
@@ -305,22 +340,31 @@ function projectReady(){
 function toggleClaimType(){
     const type = claimType();
     const suppliersPane = document.getElementById('suppliersPane');
+    const expensesPane = document.getElementById('expensesPane');
     const fundingPane = document.getElementById('fundingPane');
+    const expenseMeta = document.getElementById('expenseClaimMeta');
     suppliersPane.classList.toggle('d-none', type !== 'suppliers');
+    expensesPane.classList.toggle('d-none', type !== 'suppliers' && type !== 'expenses');
     fundingPane.classList.toggle('d-none', type !== 'funding');
+    if (expenseMeta) expenseMeta.classList.toggle('d-none', type !== 'expenses');
     const project = document.getElementById('claimProject');
     const projectWrap = document.getElementById('projectField');
     if (project) project.required = true;
     if (projectWrap) projectWrap.classList.remove('d-none');
     document.getElementById('settleNowLabel').textContent = type === 'funding'
         ? 'تسجيل الاستلام الآن وإيداع مبلغ التمويل في الخزينة'
-        : 'تسجيل الاستلام الآن وإيداع المبلغ الفعلي في الخزينة';
+        : (type === 'expenses'
+            ? 'تسجيل التحصيل الآن'
+            : 'تسجيل الاستلام الآن وإيداع المبلغ الفعلي في الخزينة');
     document.querySelectorAll('.claim-type-card').forEach(function (card) {
         const input = card.querySelector('input');
         card.classList.toggle('active', !!(input && input.checked));
     });
     suppliersPane.querySelectorAll('input, select, textarea').forEach(function (el) {
         el.disabled = type !== 'suppliers';
+    });
+    expensesPane.querySelectorAll('input, select, textarea').forEach(function (el) {
+        el.disabled = type !== 'suppliers' && type !== 'expenses';
     });
     fundingPane.querySelectorAll('input, select, textarea').forEach(function (el) {
         el.disabled = type !== 'funding';
@@ -519,6 +563,8 @@ function toggleClaimType(){
             project_id: document.getElementById('claimProject')?.value || '',
             notes: document.querySelector('#claimForm [name="notes"]')?.value || '',
             amount: document.querySelector('#fundingPane [name="amount"]')?.value || '',
+            related_claim_id: document.getElementById('relatedClaim')?.value || '',
+            profit_percent: document.querySelector('[name="profit_percent"]')?.value || '',
             settle_now: document.getElementById('settleNow')?.checked ? 1 : 0,
             received_amount: document.querySelector('[name="received_amount"]')?.value || '',
             suppliers: suppliers,
@@ -548,6 +594,14 @@ function toggleClaimType(){
                 const a = document.querySelector('#fundingPane [name="amount"]');
                 if (a) a.value = draft.amount;
             }
+            if (draft.related_claim_id) {
+                const r = document.getElementById('relatedClaim');
+                if (r) r.value = draft.related_claim_id;
+            }
+            if (draft.profit_percent != null && draft.profit_percent !== '') {
+                const pft = document.querySelector('[name="profit_percent"]');
+                if (pft) pft.value = draft.profit_percent;
+            }
             if (draft.settle_now) {
                 document.getElementById('settleNow').checked = true;
                 document.getElementById('receivedNowBox').classList.remove('d-none');
@@ -568,7 +622,7 @@ function toggleClaimType(){
     }
     toggleClaimType();
     if (suppliersToLoad.length) suppliersToLoad.forEach(addRow);
-    else addRow();
+    else if (claimType() !== 'expenses') addRow();
     if (expensesToLoad.length) expensesToLoad.forEach(addExpense);
     window.syncClaimProjectLock();
     if (window.emdadDraft) window.emdadDraft.bind(document.getElementById('claimForm'), draftKey, collectClaimDraft);
@@ -624,6 +678,13 @@ document.getElementById('settleNow').addEventListener('change', function () {
 });
 document.querySelectorAll('input[name="type"]').forEach(function (el) {
     el.addEventListener('change', toggleClaimType);
+});
+document.getElementById('claimForm').addEventListener('submit', function (e) {
+    if (claimType() !== 'expenses') return;
+    if (!document.querySelector('#claimExpensesBody .claim-exp-row')) {
+        e.preventDefault();
+        toastr.error('أضف مصروفاً واحداً على الأقل لمطالبة المصروفات.');
+    }
 });
 </script>
 @endpush

@@ -289,9 +289,15 @@
             @endif
         @endif
     @elseif ($claim->isExpenses())
-        @if ($claim->relatedClaim)
-            <div class="claim-note"><span class="ico"><i class="fas fa-link"></i></span><div>مرتبطة بالمطالبة <a href="{{ route('claims.show', $claim->relatedClaim) }}">{{ $claim->relatedClaim->number }}</a></div></div>
-        @endif
+        <div class="claim-note">
+            <span class="ico"><i class="fas fa-receipt"></i></span>
+            <div>
+                مطالبة مصروفات مستقلة: اطبعها للإدارة ثم أكّد الاستلام بعد التحصيل. قيمتها تدخل إجماليات المطالبات.
+                @if ($claim->relatedClaim)
+                    <div class="mt-1">مرتبطة بالمطالبة <a href="{{ route('claims.show', $claim->relatedClaim) }}">{{ $claim->relatedClaim->number }}</a>.</div>
+                @endif
+            </div>
+        </div>
         @include('claims.partials.expenses-panel')
     @elseif ($claim->isInvoices())
         <div class="emdad-panel mb-3">

@@ -125,27 +125,25 @@ class ClaimController extends Controller
                 'project_id' => ['required', 'exists:projects,id'],
                 'related_claim_id' => ['nullable', 'exists:financial_claims,id'],
                 'notes' => ['nullable', 'string'],
-                'expense_ids' => ['required', 'array', 'min:1'],
-                'expense_ids.*' => ['exists:general_expenses,id'],
+                'expense_lines' => ['required', 'array', 'min:1'],
+                'expense_lines.*.id' => ['nullable', 'exists:general_expenses,id'],
+                'expense_lines.*.title' => ['nullable', 'string', 'max:255'],
+                'expense_lines.*.amount' => ['required', 'numeric', 'min:0.001'],
+                'expense_lines.*.beneficiary_name' => ['nullable', 'string', 'max:255'],
+                'expense_lines.*.bank_name' => ['nullable', 'string', 'max:255'],
+                'expense_lines.*.account_number' => ['nullable', 'string', 'max:255'],
                 'profit_percent' => ['nullable', 'numeric', 'min:0', 'max:1000'],
                 'settle_now' => ['nullable', 'boolean'],
                 'received_amount' => ['nullable', 'numeric', 'min:0.001'],
                 ...SecureUpload::rules(),
             ], [
                 'project_id.required' => 'المشروع مطلوب لمطالبة المصروفات.',
-                'expense_ids.required' => 'اختر مصروفاً واحداً على الأقل.',
+                'expense_lines.required' => 'أضف مصروفاً واحداً على الأقل.',
+                'expense_lines.*.amount.required' => 'أدخل مبلغ المصروف.',
             ]);
 
-            $expenseRows = GeneralExpense::whereIn('id', $data['expense_ids'])->get();
-            if ($expenseRows->contains(fn ($row) => $row->claimExpenses()->exists())) {
-                return back()->with('error', 'بعض المصروفات مدرجة في مطالبة أخرى.')->withInput();
-            }
-
-            $claim = DB::transaction(function () use ($data, $expenseRows, $request) {
+            $claim = DB::transaction(function () use ($data, $request) {
                 $percent = (float) ($data['profit_percent'] ?? 0);
-                $total = 0;
-                $profit = 0;
-                $after = 0;
                 $claim = FinancialClaim::create([
                     'number' => FinancialClaim::nextNumber(),
                     'type' => 'expenses',
@@ -160,38 +158,37 @@ class ClaimController extends Controller
                     'total_after_profit' => 0,
                 ]);
 
-                foreach ($expenseRows as $expense) {
-                    $cost = (float) $expense->amount;
-                    $lineProfit = round($cost * ($percent / 100), 3);
-                    $lineAfter = round($cost + $lineProfit, 3);
-                    $total += $cost;
-                    $profit += $lineProfit;
-                    $after += $lineAfter;
-                    $claim->expenses()->create([
-                        'general_expense_id' => $expense->id,
-                        'frozen_amount' => $cost,
-                        'profit_percent' => $percent,
-                        'frozen_profit' => $lineProfit,
-                        'frozen_after' => $lineAfter,
-                    ]);
+                foreach ($data['expense_lines'] as $line) {
+                    $this->upsertClaimExpense($claim, [
+                        'expense_id' => $line['id'] ?? null,
+                        'title' => $line['title'] ?? null,
+                        'amount' => $line['amount'] ?? null,
+                        'beneficiary_name' => $line['beneficiary_name'] ?? null,
+                        'bank_name' => $line['bank_name'] ?? null,
+                        'account_number' => $line['account_number'] ?? null,
+                    ], $percent);
                 }
 
-                $claim->update([
-                    'total_cost' => $total,
-                    'total_profit' => $profit,
-                    'total_after_profit' => $after,
-                ]);
-
+                $claim->refreshTotals();
+                if ($claim->expenses()->count() < 1) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'expense_lines' => 'أضف مصروفاً واحداً على الأقل.',
+                    ]);
+                }
                 SecureUpload::storeMany($request->file('attachments'), 'claims/'.$claim->id, $claim, ['kind' => 'original_claim']);
 
                 if ($request->boolean('settle_now')) {
-                    $this->settleClaim($claim, $this->receivedAmount($request, $total));
+                    $this->settleClaim($claim, $this->receivedAmount($request, (float) $claim->total_cost));
                 }
 
                 return $claim;
             });
 
-            return redirect()->route('claims.show', $claim)->with('success', 'تم إصدار مطالبة المصروفات.');
+            $message = $request->boolean('settle_now')
+                ? 'تم إصدار مطالبة المصروفات وتسجيل التحصيل.'
+                : 'تم إصدار مطالبة المصروفات. اطبعها ثم أكّد الاستلام بعد التحصيل.';
+
+            return redirect()->route('claims.show', $claim)->with('success', $message);
         }
 
         if ($type === 'suppliers' || $request->has('supplier_lines')) {
