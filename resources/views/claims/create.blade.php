@@ -229,7 +229,7 @@
             <input type="number" step="0.001" min="0.001" name="received_amount" class="form-control" value="{{ old('received_amount') }}" placeholder="قد يختلف عن مبلغ المطالبة">
             <div class="form-text">إذا استلمت 80 أو 120 والمطالبة 100 سجّل المبلغ الفعلي هنا.</div>
         </div>
-        <button class="btn btn-primary w-100 py-2">إصدار المطالبة</button>
+        <button class="btn btn-emdad-save w-100 py-3 fs-5"><i class="fas fa-floppy-disk"></i> إصدار المطالبة</button>
     </form>
 </div>
 

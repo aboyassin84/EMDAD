@@ -121,19 +121,27 @@
                 $dupIndex[$sid] = ($dupIndex[$sid] ?? 0) + 1;
                 $isTarget = (int) ($focusLine ?? 0) === (int) $row->id
                     || ((int) ($focusLine ?? 0) === 0 && (int) ($focusSupplier ?? 0) === $sid && $dupIndex[$sid] === 1);
-                $head = $row->supplier_name;
-                if (($dupCounts[$sid] ?? 1) > 1) {
-                    $head .= ' — فاتورة '.$dupIndex[$sid];
-                }
-                if ($row->isCompletion()) {
-                    $head .= ' — استكمال فرق سعر';
-                }
-                if ($row->description) {
-                    $head .= ' ('.$row->description.')';
-                }
             @endphp
-            <div class="emdad-panel mb-3 js-supplier-docs {{ $isTarget ? 'is-doc-target' : '' }}" id="supplier-line-{{ $row->id }}" data-supplier="{{ $row->supplier_id }}">
-                <div class="emdad-panel-head">{{ $head }}</div>
+            <div class="emdad-panel docs-supplier mb-3 js-supplier-docs {{ $isTarget ? 'is-doc-target' : '' }}" id="supplier-line-{{ $row->id }}" data-supplier="{{ $row->supplier_id }}">
+                <div class="docs-supplier-head">
+                    <span class="docs-supplier-ico"><i class="fas fa-truck"></i></span>
+                    <div class="min-w-0">
+                        <div class="docs-supplier-kicker">مورد</div>
+                        <div class="docs-supplier-name">{{ $row->supplier_name }}</div>
+                        <div class="docs-supplier-meta">
+                            @if (($dupCounts[$sid] ?? 1) > 1)
+                                <span>فاتورة {{ $dupIndex[$sid] }}</span>
+                            @endif
+                            @if ($row->isCompletion())
+                                <span>استكمال فرق سعر</span>
+                            @endif
+                            @if ($row->description)
+                                <span>{{ $row->description }}</span>
+                            @endif
+                            <span>@money($row->amount)</span>
+                        </div>
+                    </div>
+                </div>
                 <div class="docs-grid">
                     @unless ($row->isCompletion())
                     @include('claims.partials.doc-slot', [

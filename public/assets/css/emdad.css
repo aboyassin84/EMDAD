@@ -266,6 +266,23 @@ table.dataTable thead.table-dark th {
     border-radius: 10px;
 }
 
+.btn-emdad-save {
+    background: linear-gradient(180deg, #d4b14a 0%, #b8891c 55%, #8f6a12 100%) !important;
+    border: 0 !important;
+    color: #1a1406 !important;
+    font-weight: 800 !important;
+    border-radius: 14px !important;
+    box-shadow: 0 8px 18px rgba(184, 137, 28, .35), inset 0 1px 0 rgba(255, 255, 255, .35);
+    letter-spacing: .3px;
+}
+.btn-emdad-save:hover,
+.btn-emdad-save:focus {
+    background: linear-gradient(180deg, #e4c56a 0%, #c9a227 55%, #a07a16 100%) !important;
+    color: #1a1406 !important;
+    box-shadow: 0 10px 22px rgba(184, 137, 28, .45);
+}
+.btn-emdad-save i { margin-left: 6px; }
+
 .btn-warning {
     background: linear-gradient(135deg, #c9a227, #e4c56a) !important;
     border-color: #b8921d !important;
@@ -897,6 +914,66 @@ table.dataTable tbody tr:nth-child(even) td,
 .emdad-panel.is-doc-target {
     outline: 3px solid #c9a227;
     box-shadow: 0 0 0 4px rgba(201, 162, 39, 0.18);
+}
+.docs-supplier {
+    border: 1px solid rgba(201, 162, 39, .45);
+    box-shadow: 0 12px 28px rgba(20, 26, 50, .08);
+}
+.docs-supplier-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+    padding: 18px 18px 16px;
+    background: linear-gradient(135deg, #141a32 0%, #24325a 58%, #3a2f14 140%);
+    border-bottom: 4px solid #c9a227;
+    color: #fff;
+}
+.docs-supplier-ico {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg, #f0d39a, #c9a227);
+    color: #1a2140;
+    font-size: 20px;
+    flex: none;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .22);
+}
+.docs-supplier-kicker {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .8px;
+    color: #f0d39a;
+    margin-bottom: 2px;
+}
+.docs-supplier-name {
+    font-size: 1.2rem;
+    font-weight: 800;
+    line-height: 1.35;
+    color: #fff;
+    text-shadow: 0 1px 0 rgba(0, 0, 0, .25);
+}
+.docs-supplier-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 8px;
+}
+.docs-supplier-meta span {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(240, 211, 154, .16);
+    border: 1px solid rgba(240, 211, 154, .38);
+    color: #f7e7c0;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 800;
 }
 .docs-meter { min-width: 160px; }
 .docs-meter .k { color: #f0d39a; font-size: 12px; font-weight: 800; }

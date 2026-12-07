@@ -164,7 +164,7 @@
                     </div>
                     <div class="p-3 d-flex flex-wrap gap-2 align-items-center justify-content-between">
                         <div class="d-flex flex-wrap gap-2">
-                            <button class="btn btn-primary">حفظ تعديلات الموردين</button>
+                            <button class="btn btn-emdad-save"><i class="fas fa-floppy-disk"></i> حفظ تعديلات الموردين</button>
                             @can('تعديل')
                                 @if ($claim->canAddSuppliers())
                                     <button type="button" class="btn btn-success" id="addClaimSupplier">إضافة مورد آخر</button>

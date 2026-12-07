@@ -66,7 +66,7 @@
                 </div>
                 <div class="p-3 d-flex flex-wrap gap-2 align-items-center justify-content-between">
                     <div class="d-flex flex-wrap gap-2">
-                        <button class="btn btn-primary">حفظ تعديلات المصروفات</button>
+                        <button class="btn btn-emdad-save"><i class="fas fa-floppy-disk"></i> حفظ تعديلات المصروفات</button>
                         <button type="button" class="btn btn-success" id="addClaimExpense">إضافة مصروف</button>
                     </div>
                     <div class="fw-bold">إجمالي المصروفات: <span id="eCost">@money($claim->expenseTotal())</span></div>

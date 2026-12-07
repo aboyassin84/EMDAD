@@ -391,7 +391,7 @@
             </div>
         @endif
 
-        <button type="submit" class="btn btn-primary w-100 py-3 fw-bold fs-5" id="saveInvoiceBtn">{{ $editing ? 'حفظ تعديلات الفاتورة' : 'إصدار الفاتورة' }}</button>
+        <button type="submit" class="btn btn-emdad-save w-100 py-3 fs-5" id="saveInvoiceBtn"><i class="fas fa-floppy-disk"></i> {{ $editing ? 'حفظ تعديلات الفاتورة' : 'إصدار الفاتورة' }}</button>
     </form>
 </div>
 
