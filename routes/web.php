@@ -95,6 +95,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports/item-balances/print', [ReportController::class, 'itemBalancesPrint'])->name('reports.item-balances.print');
     Route::get('/reports/item-prices', [ReportController::class, 'itemPrices'])->name('reports.item-prices');
     Route::get('/reports/item-prices/print', [ReportController::class, 'itemPricesPrint'])->name('reports.item-prices.print');
+    Route::get('/attachments/{attachment}/preview', [ReportController::class, 'previewAttachment'])->name('attachments.preview');
     Route::get('/reports/project', [ReportController::class, 'project'])->name('reports.project');
     Route::get('/reports/project/print', [ReportController::class, 'projectPrint'])->name('reports.project.print');
     Route::get('/reports/project/print-summary', [ReportController::class, 'projectSummaryPrint'])->name('reports.project.print-summary');

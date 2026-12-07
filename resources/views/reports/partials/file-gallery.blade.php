@@ -11,7 +11,7 @@
     <div class="gallery">
         @foreach ($files->filter->isImage() as $attachment)
             <figure>
-                <img src="{{ asset('storage/'.$attachment->file_path) }}" alt="">
+                <img src="{{ $attachment->publicUrl() }}" alt="">
                 <figcaption>{{ $attachment->kindLabel() }}@if($attachment->supplier) — {{ $attachment->supplier->name }}@endif</figcaption>
             </figure>
         @endforeach

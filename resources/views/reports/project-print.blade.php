@@ -97,7 +97,8 @@
         .photo-page figure {
             margin:0; width:100%; flex:1; display:flex; align-items:center; justify-content:center; min-height:0;
         }
-        .photo-page img {
+        .photo-page img,
+        .photo-page canvas {
             max-width: 186mm;
             max-height: 230mm;
             width: auto;
@@ -186,6 +187,70 @@
         @endforeach
     @endif
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+    window.emdadPrintReady = (function () {
+        if (typeof pdfjsLib === 'undefined') {
+            return Promise.resolve();
+        }
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        function makeSheet(title, pageNo, pages) {
+            var sheet = document.createElement('div');
+            sheet.className = 'sheet photo-page';
+            var heading = document.createElement('div');
+            heading.className = 'photo-title';
+            heading.textContent = pages > 1 ? (title + ' — صفحة ' + pageNo) : title;
+            var figure = document.createElement('figure');
+            sheet.appendChild(heading);
+            sheet.appendChild(figure);
+            return { sheet: sheet, figure: figure };
+        }
+
+        function renderHost(host) {
+            var src = host.getAttribute('data-pdf-src');
+            var title = host.getAttribute('data-pdf-title') || '';
+            return pdfjsLib.getDocument({ url: src, withCredentials: true }).promise.then(function (doc) {
+                var chain = Promise.resolve();
+                for (var n = 1; n <= doc.numPages; n++) {
+                    (function (pageNo) {
+                        chain = chain.then(function () {
+                            return doc.getPage(pageNo).then(function (page) {
+                                var viewport = page.getViewport({ scale: 2 });
+                                var canvas = document.createElement('canvas');
+                                canvas.width = viewport.width;
+                                canvas.height = viewport.height;
+                                var parts = makeSheet(title, pageNo, doc.numPages);
+                                parts.figure.appendChild(canvas);
+                                host.parentNode.insertBefore(parts.sheet, host);
+                                return page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+                            });
+                        });
+                    })(n);
+                }
+                return chain.then(function () { host.remove(); });
+            }).catch(function () {
+                var sheet = document.createElement('div');
+                sheet.className = 'sheet photo-page';
+                var heading = document.createElement('div');
+                heading.className = 'photo-title';
+                heading.textContent = title;
+                var frame = document.createElement('iframe');
+                frame.className = 'doc';
+                frame.src = src;
+                frame.style.cssText = 'width:100%;height:240mm;border:0;background:#fff;';
+                sheet.appendChild(heading);
+                sheet.appendChild(frame);
+                host.parentNode.insertBefore(sheet, host);
+                host.remove();
+            });
+        }
+
+        var hosts = Array.prototype.slice.call(document.querySelectorAll('.pdf-host[data-pdf-src]'));
+        var jobs = hosts.map(renderHost);
+        return jobs.length ? Promise.all(jobs) : Promise.resolve();
+    })();
+    </script>
     @include('partials.print-close')
 </body>
 </html>

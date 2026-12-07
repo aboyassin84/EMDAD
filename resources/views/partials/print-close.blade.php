@@ -15,7 +15,13 @@
         } catch (e) {}
     }
     window.addEventListener('load', function () {
-        setTimeout(function () { window.print(); }, 350);
+        var go = function () { setTimeout(function () { window.print(); }, 350); };
+        var ready = window.emdadPrintReady;
+        if (ready && typeof ready.then === 'function') {
+            ready.then(go).catch(go);
+            return;
+        }
+        go();
     });
 })();
 </script>

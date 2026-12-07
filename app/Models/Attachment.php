@@ -69,6 +69,36 @@ class Attachment extends Model
 
     public function isImage(): bool
     {
-        return str_starts_with((string) $this->mime_type, 'image/');
+        if (str_starts_with(strtolower((string) $this->mime_type), 'image/')) {
+            return true;
+        }
+
+        return in_array($this->extension(), ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'], true);
+    }
+
+    public function isPdf(): bool
+    {
+        $mime = strtolower((string) $this->mime_type);
+        if (str_contains($mime, 'pdf')) {
+            return true;
+        }
+
+        return $this->extension() === 'pdf';
+    }
+
+    public function publicUrl(): string
+    {
+        return route('attachments.preview', $this);
+    }
+
+    public function extension(): string
+    {
+        $known = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'pdf'];
+        $fromPath = strtolower(pathinfo((string) $this->file_path, PATHINFO_EXTENSION));
+        if (in_array($fromPath, $known, true)) {
+            return $fromPath;
+        }
+
+        return strtolower(pathinfo((string) $this->original_name, PATHINFO_EXTENSION));
     }
 }

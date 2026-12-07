@@ -6,9 +6,11 @@
     <div class="sheet photo-page">
         <div class="photo-title">{{ $title }}</div>
         <figure>
-            <img src="{{ asset('storage/'.$attachment->file_path) }}" alt="">
+            <img src="{{ $attachment->publicUrl() }}" alt="{{ $attachment->original_name }}">
         </figure>
     </div>
+@elseif ($attachment && $attachment->isPdf())
+    <div class="pdf-host" data-pdf-src="{{ $attachment->publicUrl() }}" data-pdf-title="{{ $title }}"></div>
 @elseif ($attachment)
     <div class="sheet photo-page">
         <div class="photo-title">{{ $title }}</div>

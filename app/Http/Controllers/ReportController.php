@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Attachment;
 use App\Models\FinancialClaim;
 use App\Models\Item;
 use App\Models\Project;
@@ -12,7 +13,9 @@ use App\Support\Money;
 use App\Support\Period;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
@@ -204,6 +207,18 @@ class ReportController extends Controller
             'from' => $from,
             'to' => $to,
             'totals' => $totals,
+        ]);
+    }
+
+    public function previewAttachment(Attachment $attachment): StreamedResponse
+    {
+        abort_unless(Storage::disk('public')->exists($attachment->file_path), 404);
+
+        $mime = $attachment->mime_type
+            ?: ($attachment->isPdf() ? 'application/pdf' : ($attachment->isImage() ? 'image/jpeg' : 'application/octet-stream'));
+
+        return Storage::disk('public')->response($attachment->file_path, $attachment->original_name, [
+            'Content-Type' => $mime,
         ]);
     }
 

@@ -35,6 +35,7 @@ return [
         'profile.edit', 'profile.update', 'profile.destroy',
         'password.*', 'verification.*',
         'sanctum.csrf-cookie',
+        'attachments.preview',
     ],
 
     'modules' => [
