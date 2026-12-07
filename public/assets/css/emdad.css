@@ -894,6 +894,10 @@ table.dataTable tbody tr:nth-child(even) td,
     border-bottom: 4px solid #c9a227;
 }
 .docs-hero h4 { font-weight: 800; }
+.emdad-panel.is-doc-target {
+    outline: 3px solid #c9a227;
+    box-shadow: 0 0 0 4px rgba(201, 162, 39, 0.18);
+}
 .docs-meter { min-width: 160px; }
 .docs-meter .k { color: #f0d39a; font-size: 12px; font-weight: 800; }
 .docs-meter .v { font-size: 22px; font-weight: 800; }

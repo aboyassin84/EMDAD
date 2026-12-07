@@ -1477,6 +1477,98 @@ document.addEventListener('DOMContentLoaded', function () {
 
 $(document).ready(function () {
     // منع الـ double submit لكل الـ forms اللي فيها class معين
+window.emdadSupplierDup = {
+    timer: null,
+    url: function (root) {
+        var grid = (root && root.querySelector) ? root.querySelector('[data-supplier-dup-url]') : null;
+        if (!grid) grid = document.querySelector('[data-supplier-dup-url]');
+        return grid ? grid.getAttribute('data-supplier-dup-url') : '';
+    },
+    ignoreOf: function (root) {
+        var form = root && root.closest ? root.closest('form') : null;
+        var field = (form || document).querySelector('#sfIgnore');
+        return field ? field.value : '';
+    },
+    paint: function (root, payload) {
+        if (!root) return;
+        ['phone', 'account'].forEach(function (field) {
+            var input = root.querySelector('.js-supplier-dup[data-dup-field="' + field + '"]');
+            var hint = root.querySelector('.js-supplier-dup-hint[data-for="' + field + '"]');
+            var owner = payload && payload[field];
+            if (hint) {
+                if (owner && owner.message) {
+                    hint.textContent = owner.message;
+                    hint.classList.remove('d-none');
+                } else {
+                    hint.textContent = '';
+                    hint.classList.add('d-none');
+                }
+            }
+            if (input) {
+                input.classList.toggle('border-warning', !!(owner && owner.message));
+            }
+        });
+    },
+    check: function (root) {
+        var url = this.url(root);
+        if (!url || !window.jQuery) return $.Deferred().resolve({ messages: [] }).promise();
+        var phone = root.querySelector('.js-supplier-dup[data-dup-field="phone"]');
+        var account = root.querySelector('.js-supplier-dup[data-dup-field="account"]');
+        return $.getJSON(url, {
+            phone: phone ? phone.value : '',
+            account_number: account ? account.value : '',
+            ignore: this.ignoreOf(root)
+        }).then(function (res) {
+            return res;
+        }, function () {
+            return { messages: [] };
+        });
+    },
+    confirmText: function (messages) {
+        var base = 'يرجى مراجعة البيانات ثم تأكيد الحفظ.';
+        if (!messages || !messages.length) return base;
+        return base + '<br><br><strong>' + messages.join('<br>') + '</strong><br>يمكنك المتابعة إذا كان التكرار مقصوداً.';
+    }
+};
+
+document.addEventListener('input', function (event) {
+    var input = event.target.closest('.js-supplier-dup');
+    if (!input) return;
+    var root = input.closest('.sf-grid') || input.closest('.modal') || document;
+    clearTimeout(window.emdadSupplierDup.timer);
+    window.emdadSupplierDup.timer = setTimeout(function () {
+        window.emdadSupplierDup.check(root).done(function (res) {
+            window.emdadSupplierDup.paint(root, res);
+        });
+    }, 350);
+});
+
+document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.classList.contains('js-supplier-dup-form')) return;
+    if (form.dataset.emdadConfirmed === '1') return;
+    event.preventDefault();
+    var root = form.querySelector('.sf-grid') || form;
+    window.emdadSupplierDup.check(root).always(function (res) {
+        var messages = (res && res.messages) || [];
+        window.emdadSupplierDup.paint(root, res || {});
+        var go = function () {
+            form.dataset.emdadConfirmed = '1';
+            HTMLFormElement.prototype.submit.call(form);
+        };
+        if (window.emdadConfirm) {
+            window.emdadConfirm({
+                title: messages.length ? 'تنبيه: رقم مسجل مسبقاً' : 'تأكيد حفظ المورد',
+                text: window.emdadSupplierDup.confirmText(messages)
+            }).then(function (r) {
+                if (r.isConfirmed) go();
+            });
+        } else if (!messages.length || window.confirm(messages.join('\n'))) {
+            go();
+        }
+    });
+}, true);
+
     $('.form-prevent-double-submit').on('submit', function (e) {
         var $form = $(this);
         var $submitButton = $form.find('.submit-button');

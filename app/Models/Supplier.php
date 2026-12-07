@@ -11,6 +11,47 @@ class Supplier extends Model
 
     protected $fillable = ['name', 'category_id', 'beneficiary_name', 'phone', 'bank_name', 'account_number', 'notes', 'referred_by', 'created_by'];
 
+    public static function contactDigits(?string $value): string
+    {
+        return preg_replace('/\D+/', '', (string) $value) ?? '';
+    }
+
+    public static function findDuplicateContact(string $column, ?string $value, ?int $ignoreId = null): ?self
+    {
+        $digits = self::contactDigits($value);
+        if (strlen($digits) < 6) {
+            return null;
+        }
+
+        return static::query()
+            ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->whereNotNull($column)
+            ->where($column, '!=', '')
+            ->get(['id', 'name', $column])
+            ->first(fn (self $row) => self::contactDigits($row->{$column}) === $digits);
+    }
+
+    public static function duplicateWarnings(?string $phone, ?string $accountNumber, ?int $ignoreId = null): array
+    {
+        $phoneOwner = self::findDuplicateContact('phone', $phone, $ignoreId);
+        $accountOwner = self::findDuplicateContact('account_number', $accountNumber, $ignoreId);
+
+        return array_values(array_filter([
+            $phoneOwner ? [
+                'field' => 'phone',
+                'id' => $phoneOwner->id,
+                'name' => $phoneOwner->name,
+                'message' => 'رقم الموبايل مسجل من قبل لدى المورد «'.$phoneOwner->name.'»',
+            ] : null,
+            $accountOwner ? [
+                'field' => 'account',
+                'id' => $accountOwner->id,
+                'name' => $accountOwner->name,
+                'message' => 'رقم الحساب مسجل من قبل لدى المورد «'.$accountOwner->name.'»',
+            ] : null,
+        ]));
+    }
+
     public function category()
     {
         return $this->belongsTo(Category::class);

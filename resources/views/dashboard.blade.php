@@ -31,7 +31,7 @@
         <div class="dash-tasks">
             <div class="dash-tasks-head">
                 <span><i class="fas fa-list-check me-1"></i> يحتاج إجراء ({{ $followUps->count() }} مطالبة)</span>
-                <a href="{{ route('claims.index') }}" class="text-warning text-decoration-none small">كل المطالبات</a>
+                <a href="{{ route('claims.documents.index') }}" class="text-warning text-decoration-none small">رفع المستندات</a>
             </div>
             @foreach ($followUps as $row)
                 <div class="dash-task">

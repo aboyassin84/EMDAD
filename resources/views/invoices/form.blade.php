@@ -260,17 +260,11 @@
                                     <th>الصافي للتحويل</th>
                                 @endif
                                 <th>المُدخل في الفاتورة</th>
-                                <th style="min-width:180px">صورة فاتورة المورد</th>
-                                <th style="min-width:180px">صورة التحويل</th>
+                                <th>المستندات</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach ($claimSuppliers as $row)
-                                @php
-                                    $existing = $editing
-                                        ? $invoice->attachments->where('supplier_id', $row['id'])
-                                        : collect();
-                                @endphp
                                 <tr data-supplier-row="{{ $row['id'] }}" class="is-unbalanced">
                                     <td>{{ $row['name'] }}</td>
                                     <td>@money($row['amount'])</td>
@@ -279,21 +273,8 @@
                                         <td>@money($row['net'])</td>
                                     @endif
                                     <td class="fw-bold" data-claim-supplier="{{ $row['id'] }}">0.000</td>
-                                    <td class="text-start">
-                                        <input type="file" name="supplier_files[{{ $row['id'] }}][invoice][]" class="form-control form-control-sm" multiple accept="image/*,.pdf">
-                                        @foreach ($existing->where('kind', 'invoice_copy') as $attachment)
-                                            <div class="small mt-1">
-                                                <a href="{{ route('invoices.attachments.download', [$invoice, $attachment]) }}">{{ $attachment->original_name }}</a>
-                                            </div>
-                                        @endforeach
-                                    </td>
-                                    <td class="text-start">
-                                        <input type="file" name="supplier_files[{{ $row['id'] }}][transfer][]" class="form-control form-control-sm" multiple accept="image/*,.pdf">
-                                        @foreach ($existing->where('kind', 'transfer') as $attachment)
-                                            <div class="small mt-1">
-                                                <a href="{{ route('invoices.attachments.download', [$invoice, $attachment]) }}">{{ $attachment->original_name }}</a>
-                                            </div>
-                                        @endforeach
+                                    <td>
+                                        <a class="btn btn-sm btn-outline-dark" href="{{ route('claims.documents', ['claim' => $claim, 'supplier' => $row['id']]) }}">رفع مستندات {{ $row['name'] }}</a>
                                     </td>
                                 </tr>
                             @endforeach
@@ -369,16 +350,13 @@
         </div>
 
         <div class="emdad-panel mb-3">
-            <div class="emdad-panel-head"><i class="fas fa-paperclip me-1"></i> ملاحظات ومرفقات</div>
+            <div class="emdad-panel-head"><i class="fas fa-note-sticky me-1"></i> ملاحظات</div>
             <div class="p-3">
-                <div class="mb-3">
-                    <label class="form-label fw-bold">ملاحظات</label>
-                    <textarea name="notes" class="form-control" rows="2">{{ old('notes', $editing ? $invoice->notes : '') }}</textarea>
-                </div>
-                <div class="mb-0">
-                    <label class="form-label fw-bold">صور / مرفقات الفاتورة</label>
-                    <input type="file" name="attachments[]" class="form-control" multiple accept="image/*,.pdf">
-                </div>
+                <label class="form-label fw-bold">ملاحظات</label>
+                <textarea name="notes" class="form-control" rows="2">{{ old('notes', $editing ? $invoice->notes : '') }}</textarea>
+                @if ($claim)
+                    <div class="form-text">رفع فاتورة المورد والتحويل من <a href="{{ route('claims.documents', $claim) }}">صفحة المستندات</a> فقط.</div>
+                @endif
             </div>
         </div>
 

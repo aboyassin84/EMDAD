@@ -34,6 +34,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/projects/{project}/attachments', [ProjectController::class, 'storeAttachments'])->name('projects.attachments.store');
     Route::delete('/projects/{project}/attachments/{attachment}', [ProjectController::class, 'destroyAttachment'])->name('projects.attachments.destroy');
     Route::get('/projects/{project}/attachments/{attachment}', [ProjectController::class, 'downloadAttachment'])->name('projects.attachments.download');
+    Route::get('/suppliers/duplicates', [SupplierController::class, 'duplicates'])->name('suppliers.duplicates');
     Route::resource('suppliers', SupplierController::class)->except(['show', 'create', 'edit']);
     Route::get('/suppliers/{supplier}/purchases', [SupplierController::class, 'purchases'])->name('suppliers.purchases');
     Route::resource('categories', CategoryController::class)->except(['show', 'create', 'edit']);
@@ -55,6 +56,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoices/{invoice}/attachments/{attachment}', [PurchaseInvoiceController::class, 'downloadAttachment'])->name('invoices.attachments.download');
     Route::resource('invoices', PurchaseInvoiceController::class);
 
+    Route::get('/claims/documents', [ClaimController::class, 'pendingDocuments'])->name('claims.documents.index');
     Route::get('/claims/{claim}/documents', [ClaimController::class, 'documents'])->name('claims.documents');
     Route::get('/claims/{claim}/print', [ClaimController::class, 'print'])->name('claims.print');
     Route::post('/claims/{claim}/settle', [ClaimController::class, 'settle'])->name('claims.settle');

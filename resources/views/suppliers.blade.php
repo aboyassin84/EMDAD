@@ -80,9 +80,10 @@
 <div class="modal fade supplier-modal" id="supplierModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
-            <form method="POST" id="supplierForm" action="{{ route('suppliers.store') }}">
+            <form method="POST" id="supplierForm" class="js-supplier-dup-form" data-no-confirm action="{{ route('suppliers.store') }}">
                 @csrf
                 <input type="hidden" name="_method" id="supplierMethod" value="POST">
+                <input type="hidden" id="sfIgnore" value="">
                 <div class="modal-header">
                     <h5 class="modal-title" id="supplierModalTitle"><i class="fas fa-truck"></i> إضافة مورد</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -126,6 +127,7 @@
         form.reset();
         form.action = storeUrl;
         method.value = 'POST';
+        if (field('sfIgnore')) field('sfIgnore').value = '';
         title.innerHTML = '<i class="fas fa-truck"></i> إضافة مورد';
         saveBtn.className = 'btn btn-primary';
         saveBtn.innerHTML = '<i class="fas fa-save me-1"></i> حفظ';
@@ -144,6 +146,7 @@
         resetForm();
         form.action = btn.dataset.action;
         method.value = 'PUT';
+        if (field('sfIgnore')) field('sfIgnore').value = btn.dataset.id || '';
         title.innerHTML = '<i class="fas fa-pen"></i> تعديل المورد';
         saveBtn.className = 'btn btn-warning';
         saveBtn.innerHTML = '<i class="fas fa-save me-1"></i> حفظ التعديل';

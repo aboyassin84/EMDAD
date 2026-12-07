@@ -20,20 +20,41 @@ class SupplierController extends Controller
         return view('suppliers', compact('suppliers', 'categories'));
     }
 
+    public function duplicates(Request $request): JsonResponse
+    {
+        $ignore = $request->filled('ignore') ? $request->integer('ignore') : null;
+        $warnings = Supplier::duplicateWarnings(
+            $request->input('phone'),
+            $request->input('account_number'),
+            $ignore
+        );
+
+        $byField = collect($warnings)->keyBy('field');
+
+        return response()->json([
+            'phone' => $byField->get('phone'),
+            'account' => $byField->get('account'),
+            'messages' => collect($warnings)->pluck('message')->values(),
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        $redirect = $this->saved($data, null, 'تم إضافة المورد بنجاح');
         $data['created_by'] = auth()->id();
         Supplier::create($data);
 
-        return back()->with('success', 'تم إضافة المورد بنجاح');
+        return $redirect;
     }
 
     public function update(Request $request, Supplier $supplier): RedirectResponse
     {
-        $supplier->update($this->validated($request, $supplier->id));
+        $data = $this->validated($request, $supplier->id);
+        $redirect = $this->saved($data, $supplier->id, 'تم تعديل المورد بنجاح');
+        $supplier->update($data);
 
-        return back()->with('success', 'تم تعديل المورد بنجاح');
+        return $redirect;
     }
 
     public function purchases(Supplier $supplier): JsonResponse
@@ -77,6 +98,22 @@ class SupplierController extends Controller
         $supplier->delete();
 
         return back()->with('success', 'تم حذف المورد بنجاح');
+    }
+
+    private function saved(array $data, ?int $ignore, string $success): RedirectResponse
+    {
+        $messages = collect(Supplier::duplicateWarnings(
+            $data['phone'] ?? null,
+            $data['account_number'] ?? null,
+            $ignore
+        ))->pluck('message');
+
+        $redirect = back()->with('success', $success);
+        if ($messages->isNotEmpty()) {
+            $redirect->with('warning', $messages->implode(' — '));
+        }
+
+        return $redirect;
     }
 
     private function validated(Request $request, ?int $ignore = null): array

@@ -234,19 +234,19 @@ class FinancialClaim extends Model
         ]);
     }
 
-    public function attachmentGaps(): array
+    public function missingDocuments(): array
     {
         if (! $this->isSuppliers() || ! $this->isSettled()) {
-            return [];
+            return ['general' => [], 'suppliers' => []];
         }
 
         $files = $this->relationLoaded('attachments') ? $this->attachments : $this->attachments()->get();
         $invoiceFiles = $this->purchaseInvoice?->attachments ?? collect();
         $all = $files->concat($invoiceFiles);
-        $gaps = [];
+        $general = [];
 
         if ($files->where('kind', 'original_claim')->isEmpty()) {
-            $gaps[] = 'المطالبة الأصلية';
+            $general[] = 'المطالبة الأصلية';
         }
         if ($this->needsSignedHandover()) {
             $invoice = $this->purchaseInvoice;
@@ -258,29 +258,52 @@ class FinancialClaim extends Model
                     $hasFile = $files->where('kind', 'signed_handover')->where('invoice_handover_id', $batch->id)->isNotEmpty()
                         || $batch->hasSignedCopy();
                     if (! $hasFile) {
-                        $gaps[] = 'المحضر الموقع — دفعة '.$batch->sequence;
+                        $general[] = 'المحضر الموقع — دفعة '.$batch->sequence;
                     }
                 }
             } elseif ($files->where('kind', 'signed_handover')->isEmpty()) {
-                $gaps[] = 'محضر الاستلام بعد التوقيع';
-            }
-        }
-
-        foreach ($this->suppliers as $row) {
-            $sid = (int) $row->supplier_id;
-            $name = $row->supplier_name;
-            if (! $row->isCompletion() && $this->purchaseInvoice && $all->where('supplier_id', $sid)->where('kind', 'invoice_copy')->isEmpty()) {
-                $gaps[] = 'فاتورة المورد '.$name;
-            }
-            if ($all->where('supplier_id', $sid)->where('kind', 'transfer')->isEmpty()) {
-                $gaps[] = $row->isCompletion()
-                    ? 'تحويل استكمال المورد '.$name
-                    : 'تحويل المورد '.$name;
+                $general[] = 'محضر الاستلام بعد التوقيع';
             }
         }
 
         if ($this->needsSignedReturnHandover($files)) {
-            $gaps[] = 'محضر استلام المرتجع بعد التوقيع';
+            $general[] = 'محضر استلام المرتجع بعد التوقيع';
+        }
+
+        $suppliers = [];
+        foreach ($this->suppliers as $row) {
+            $sid = (int) $row->supplier_id;
+            $name = $row->supplier_name;
+            $items = [];
+            if (! $row->isCompletion() && $this->purchaseInvoice && $all->where('supplier_id', $sid)->where('kind', 'invoice_copy')->isEmpty()) {
+                $items[] = 'فاتورة المورد الأصلية';
+            }
+            if ($all->where('supplier_id', $sid)->where('kind', 'transfer')->isEmpty()) {
+                $items[] = $row->isCompletion() ? 'تحويل الاستكمال' : 'التحويل البنكي';
+            }
+            if ($items !== []) {
+                $suppliers[] = [
+                    'id' => $sid,
+                    'name' => $name,
+                    'gaps' => $items,
+                ];
+            }
+        }
+
+        return [
+            'general' => array_values(array_unique($general)),
+            'suppliers' => $suppliers,
+        ];
+    }
+
+    public function attachmentGaps(): array
+    {
+        $missing = $this->missingDocuments();
+        $gaps = $missing['general'];
+        foreach ($missing['suppliers'] as $row) {
+            foreach ($row['gaps'] as $item) {
+                $gaps[] = $item.' — '.$row['name'];
+            }
         }
 
         return array_values(array_unique($gaps));

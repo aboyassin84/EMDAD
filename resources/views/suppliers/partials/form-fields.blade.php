@@ -23,7 +23,7 @@
         return $html;
     };
 @endphp
-<div class="sf-grid">
+<div class="sf-grid" data-supplier-dup-url="{{ route('suppliers.duplicates') }}">
     <section class="sf-card">
         <div class="sf-card-head"><i class="fas fa-user-tie"></i> بيانات المورد</div>
         <div class="row g-3">
@@ -45,7 +45,8 @@
             </div>
             <div class="col-md-6">
                 <label class="form-label" for="{{ $ids['phone'] }}">الهاتف</label>
-                <input class="form-control" {!! $attr('phone') !!} value="{{ old('phone', $supplier->phone ?? '') }}" placeholder="09xxxxxxxx" dir="ltr">
+                <input class="form-control js-supplier-dup" data-dup-field="phone" {!! $attr('phone') !!} value="{{ old('phone', $supplier->phone ?? '') }}" placeholder="09xxxxxxxx" dir="ltr">
+                <div class="form-text text-warning fw-bold d-none js-supplier-dup-hint" data-for="phone"></div>
             </div>
             <div class="col-md-6">
                 <label class="form-label" for="{{ $ids['referred_by'] }}">عن طريق</label>
@@ -75,7 +76,8 @@
             </div>
             <div class="col-md-6">
                 <label class="form-label" for="{{ $ids['account_number'] }}">رقم الحساب</label>
-                <input class="form-control" {!! $attr('account_number') !!} value="{{ old('account_number', $supplier->account_number ?? '') }}" placeholder="رقم الحساب أو المحفظة" dir="ltr">
+                <input class="form-control js-supplier-dup" data-dup-field="account" {!! $attr('account_number') !!} value="{{ old('account_number', $supplier->account_number ?? '') }}" placeholder="رقم الحساب أو المحفظة" dir="ltr">
+                <div class="form-text text-warning fw-bold d-none js-supplier-dup-hint" data-for="account"></div>
             </div>
             @if ($showNotes)
                 <div class="col-12">

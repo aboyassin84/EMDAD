@@ -327,12 +327,42 @@ class ClaimController extends Controller
         return view('claims.show', compact('claim', 'suppliers', 'categories', 'availableExpenses'));
     }
 
+    public function pendingDocuments(): View
+    {
+        $claims = FinancialClaim::query()
+            ->where('type', 'suppliers')
+            ->where('status', 'settled')
+            ->with(['project', 'suppliers', 'attachments', 'purchaseInvoice.attachments', 'purchaseInvoice.returns', 'purchaseInvoice.handovers.attachments'])
+            ->latest('settled_at')
+            ->latest('id')
+            ->get()
+            ->map(function (FinancialClaim $claim) {
+                $missing = $claim->missingDocuments();
+                $gaps = $claim->attachmentGaps();
+                if ($gaps === []) {
+                    return null;
+                }
+
+                return (object) [
+                    'claim' => $claim,
+                    'gaps' => $gaps,
+                    'general' => $missing['general'],
+                    'suppliers' => $missing['suppliers'],
+                ];
+            })
+            ->filter()
+            ->values();
+
+        return view('claims.pending-documents', compact('claims'));
+    }
+
     public function documents(FinancialClaim $claim): View
     {
         $claim->load(['project', 'suppliers.supplier', 'attachments.supplier', 'purchaseInvoice.attachments', 'purchaseInvoice.returns', 'purchaseInvoice.handovers.attachments']);
         $gaps = $claim->attachmentGaps();
+        $focusSupplier = (int) request('supplier');
 
-        return view('claims.documents', compact('claim', 'gaps'));
+        return view('claims.documents', compact('claim', 'gaps', 'focusSupplier'));
     }
 
     public function print(FinancialClaim $claim): View

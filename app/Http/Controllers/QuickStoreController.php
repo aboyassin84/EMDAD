@@ -26,6 +26,11 @@ class QuickStoreController extends Controller
             'category_id.required' => 'فئة المورد مطلوبة.',
         ]);
 
+        $warnings = collect(Supplier::duplicateWarnings(
+            $data['phone'] ?? null,
+            $data['account_number'] ?? null
+        ))->pluck('message');
+
         $supplier = Supplier::create([
             ...$data,
             'created_by' => auth()->id(),
@@ -40,6 +45,7 @@ class QuickStoreController extends Controller
             'bank_name' => $supplier->bank_name,
             'account_number' => $supplier->account_number,
             'message' => 'تم إضافة المورد',
+            'warnings' => $warnings->values(),
         ]);
     }
 

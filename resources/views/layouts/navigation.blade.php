@@ -87,6 +87,11 @@
                     <i class="fas fa-plus-circle me-2 nav-ico ico-add"></i> إصدار مطالبة جديدة
                 </a></li>
                 @endcan
+                @can('claims.view')
+                <li><a class="dropdown-item {{ Route::is('claims.documents*') ? 'active' : '' }}" href="{{ route('claims.documents.index') }}">
+                    <i class="fas fa-file-arrow-up me-2 nav-ico ico-doc"></i> رفع المستندات
+                </a></li>
+                @endcan
                 @can('treasury.view')
                 <li><a class="dropdown-item {{ Route::is('treasury.*') ? 'active' : '' }}" href="{{ route('treasury.index') }}">
                     <i class="fas fa-wallet me-2 nav-ico ico-balance"></i> الخزينة

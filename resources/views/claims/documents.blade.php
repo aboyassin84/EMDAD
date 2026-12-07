@@ -36,9 +36,10 @@
 <div class="container-fluid page-pad docs-page">
     <div class="docs-hero mb-3">
         <div>
-            <a href="{{ route('claims.show', $claim) }}" class="btn btn-light btn-sm mb-2">رجوع للمطالبة</a>
+            <a href="{{ route('claims.documents.index') }}" class="btn btn-light btn-sm mb-2">قائمة المستندات الناقصة</a>
+            <a href="{{ route('claims.show', $claim) }}" class="btn btn-outline-light btn-sm mb-2">رجوع للمطالبة</a>
             <h4 class="mb-1">مستندات مطالبة {{ $claim->number }}</h4>
-            <div class="opacity-75">{{ $claim->project->name ?? '—' }} — {{ $claim->typeLabel() }}</div>
+            <div class="opacity-75">{{ $claim->project->name ?? '—' }} — {{ $claim->typeLabel() }} — الرفع من هذه الصفحة فقط</div>
         </div>
         <div class="docs-meter">
             <div class="k">المكتمل</div>
@@ -111,7 +112,7 @@
 
     @if ($claim->isSuppliers() && $claim->suppliers->isNotEmpty())
         @foreach ($claim->suppliers as $row)
-            <div class="emdad-panel mb-3">
+            <div class="emdad-panel mb-3 js-supplier-docs {{ (int) ($focusSupplier ?? 0) === (int) $row->supplier_id ? 'is-doc-target' : '' }}" id="supplier-{{ $row->supplier_id }}">
                 <div class="emdad-panel-head">{{ $row->supplier_name }}@if ($row->isCompletion()) — استكمال فرق سعر@endif</div>
                 <div class="docs-grid">
                     @unless ($row->isCompletion())
@@ -150,3 +151,20 @@
     @endif
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    const params = new URLSearchParams(window.location.search);
+    const sid = params.get('supplier');
+    const target = sid ? document.getElementById('supplier-' + sid) : document.querySelector('.is-doc-target');
+    if (!target) return;
+    target.classList.add('is-doc-target');
+    setTimeout(function () {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const file = target.querySelector('.doc-slot.is-empty input[type="file"]');
+        if (file) file.focus();
+    }, 80);
+})();
+</script>
+@endpush

@@ -144,20 +144,17 @@ class PurchaseInvoiceController extends Controller
             if ($request->boolean('defer_shortfalls')) {
                 $invoice->recordSupplierShortfalls();
             }
-            SecureUpload::storeMany($request->file('attachments'), 'invoices/'.$invoice->id, $invoice);
-            $this->storeSupplierFiles($request, $invoice);
-
             return $invoice;
         });
 
         $invoice->load(['claim', 'shortfalls.supplier']);
-        $message = 'تم إصدار فاتورة الشراء '.$invoice->number.' وربطها بالمطالبة '.$claim->number.'.';
+        $message = 'تم إصدار فاتورة الشراء '.$invoice->number.' وربطها بالمطالبة '.$claim->number.'. ارفع مستندات الموردين من صفحة المستندات.';
         if ($invoice->shortfalls->isNotEmpty()) {
             $bits = $invoice->shortfalls->map(fn ($gap) => ($gap->supplier?->name ?? 'مورد').' '.number_format((float) $gap->amount, 3, '.', ''));
             $message .= ' فُتح استكمال لاحق: '.$bits->implode('، ').'.';
         }
 
-        return redirect()->route('invoices.show', $invoice)->with('success', $message);
+        return redirect()->route('claims.documents', $claim)->with('success', $message);
     }
 
     public function show(PurchaseInvoice $invoice): View
@@ -199,8 +196,6 @@ class PurchaseInvoiceController extends Controller
 
             $invoice->items()->delete();
             $this->syncLines($invoice, $data['lines']);
-            SecureUpload::storeMany($request->file('attachments'), 'invoices/'.$invoice->id, $invoice);
-            $this->storeSupplierFiles($request, $invoice);
             $this->syncRelatedClaims($invoice);
         });
 
@@ -430,13 +425,6 @@ class PurchaseInvoiceController extends Controller
             'lines.*.unit_cost' => ['required', 'numeric', 'min:0'],
             'lines.*.profit_percent' => ['required', 'numeric', 'min:0', 'max:1000'],
             'defer_shortfalls' => ['nullable', 'boolean'],
-            'supplier_files' => ['nullable', 'array'],
-            'supplier_files.*' => ['nullable', 'array'],
-            'supplier_files.*.invoice' => ['nullable', 'array', 'max:'.SecureUpload::MAX_FILES],
-            'supplier_files.*.invoice.*' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.SecureUpload::MAX_KILOBYTES],
-            'supplier_files.*.transfer' => ['nullable', 'array', 'max:'.SecureUpload::MAX_FILES],
-            'supplier_files.*.transfer.*' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.SecureUpload::MAX_KILOBYTES],
-            ...SecureUpload::rules(),
         ], [
             'project_id.required' => 'المشروع مطلوب.',
             'financial_claim_id.required' => 'اختر المطالبة المرتبطة بالفاتورة.',
@@ -444,39 +432,6 @@ class PurchaseInvoiceController extends Controller
             'lines.required' => 'أضف صنفاً واحداً على الأقل.',
             'lines.min' => 'أضف صنفاً واحداً على الأقل.',
         ]);
-    }
-
-    private function storeSupplierFiles(Request $request, PurchaseInvoice $invoice): void
-    {
-        $bags = $request->file('supplier_files', []);
-        if (! is_array($bags) || $bags === []) {
-            return;
-        }
-
-        $kinds = [
-            'invoice' => 'invoice_copy',
-            'transfer' => 'transfer',
-        ];
-
-        foreach ($bags as $supplierId => $filesByKind) {
-            $supplierId = (int) $supplierId;
-            if ($supplierId < 1 || ! is_array($filesByKind)) {
-                continue;
-            }
-
-            foreach ($kinds as $input => $kind) {
-                $files = $filesByKind[$input] ?? null;
-                SecureUpload::storeMany(
-                    is_array($files) ? $files : null,
-                    'invoices/'.$invoice->id.'/suppliers/'.$supplierId,
-                    $invoice,
-                    [
-                        'kind' => $kind,
-                        'supplier_id' => $supplierId,
-                    ]
-                );
-            }
-        }
     }
 
     private function assertLineItemsMatchSupplierCategory(array $data): void

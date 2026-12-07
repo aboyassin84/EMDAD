@@ -68,8 +68,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     $('#qsSave').on('click', function () {
-        emdadConfirm({ title: 'تأكيد حفظ المورد' }).then(function (r) {
-            if (!r.isConfirmed) return;
+        var root = document.querySelector('#quickSupplierModal .sf-grid') || document.getElementById('quickSupplierModal');
+        var save = function () {
             $.post('{{ route('quick.suppliers') }}', {
                 name: $('#qsName').val(),
                 category_id: $('#qsCategory').val(),
@@ -97,8 +97,28 @@ document.addEventListener('DOMContentLoaded', function () {
                     $('#qsName,#qsBeneficiary,#qsPhone,#qsAccount,#qsReferred').val('');
                     $('#qsCategory,#qsBank').val('').trigger('change');
                     toastr.success(res.message);
+                    (res.warnings || []).forEach(function (msg) { toastr.warning(msg); });
                 }).fail(fail);
-        });
+        };
+        var ask = function (messages) {
+            emdadConfirm({
+                title: messages.length ? 'تنبيه: رقم مسجل مسبقاً' : 'تأكيد حفظ المورد',
+                text: window.emdadSupplierDup
+                    ? window.emdadSupplierDup.confirmText(messages)
+                    : (messages[0] || undefined)
+            }).then(function (r) {
+                if (r.isConfirmed) save();
+            });
+        };
+        if (window.emdadSupplierDup && root) {
+            window.emdadSupplierDup.check(root).always(function (res) {
+                var messages = (res && res.messages) || [];
+                window.emdadSupplierDup.paint(root, res || {});
+                ask(messages);
+            });
+        } else {
+            ask([]);
+        }
     });
 
     $('#qiSave').on('click', function () {

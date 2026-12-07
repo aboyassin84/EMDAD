@@ -74,9 +74,10 @@ class EnforceRoutePermission
         }
 
         $name = $route->getName();
-        if (in_array($name, ['quick.categories', 'quick.suppliers'], true)) {
+        if (in_array($name, ['quick.categories', 'quick.suppliers', 'suppliers.duplicates'], true)) {
             return $this->registry->allows($user, 'claims', 'create')
                 || $this->registry->allows($user, 'suppliers', 'create')
+                || $this->registry->allows($user, 'purchase_invoices', 'create')
                 || $this->registry->allows($user, 'categories', 'create');
         }
 
