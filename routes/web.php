@@ -48,6 +48,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoices/pending-handovers', [PurchaseInvoiceController::class, 'pendingHandovers'])->name('invoices.handovers.pending');
     Route::get('/invoices/{invoice}/print', [PurchaseInvoiceController::class, 'print'])->name('invoices.print');
     Route::get('/invoices/{invoice}/handover', [PurchaseInvoiceController::class, 'handover'])->name('invoices.handover');
+    Route::get('/invoices/{invoice}/handover-all', [PurchaseInvoiceController::class, 'previewHandover'])->name('invoices.handover.all');
     Route::post('/invoices/{invoice}/handovers', [PurchaseInvoiceController::class, 'storeHandover'])->name('invoices.handovers.store');
     Route::get('/invoices/{invoice}/handovers/{handover}', [PurchaseInvoiceController::class, 'showHandover'])->name('invoices.handovers.show');
     Route::get('/invoices/{invoice}/return-handover', [PurchaseInvoiceController::class, 'returnHandover'])->name('invoices.return-handover');

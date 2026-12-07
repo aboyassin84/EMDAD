@@ -10,6 +10,10 @@
     </div>
     @include('partials.alerts')
 
+    @if ($pending->isNotEmpty())
+        <a href="{{ route('invoices.handover.all', $invoice) }}" class="btn btn-warning w-100 mb-3 fw-bold py-2" target="_blank">طباعة الكل — المحدد وغير المحدد</a>
+    @endif
+
     <div class="emdad-panel mb-3">
         <div class="emdad-panel-head">المحاضر السابقة</div>
         <div class="p-3">

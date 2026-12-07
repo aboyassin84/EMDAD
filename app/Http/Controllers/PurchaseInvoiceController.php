@@ -242,6 +242,21 @@ class PurchaseInvoiceController extends Controller
         return view('invoices.handover-pick', compact('invoice', 'pending', 'groups'));
     }
 
+    public function previewHandover(PurchaseInvoice $invoice): View|RedirectResponse
+    {
+        $invoice->load(['project', 'items.item.category', 'items.supplier', 'items.handoverLines']);
+        $items = $invoice->unbatchedHandoverItems();
+        if ($items->isEmpty()) {
+            return redirect()->route('invoices.handover', $invoice)->with('error', 'لا توجد أصناف لطباعتها.');
+        }
+
+        return view('invoices.handover', [
+            'invoice' => $invoice,
+            'handover' => null,
+            'handoverItems' => $items,
+        ]);
+    }
+
     public function storeHandover(Request $request, PurchaseInvoice $invoice): RedirectResponse
     {
         $data = $request->validate([

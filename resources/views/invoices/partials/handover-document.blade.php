@@ -4,7 +4,7 @@
     $companyLegal = config('app.company_tagline');
     $date = $isReturn
         ? ($invoice->returns->max('created_at') ?? now())
-        : ($handover->printed_at ?? $invoice->invoice_date);
+        : ((isset($handover) && $handover) ? ($handover->printed_at ?? $invoice->invoice_date) : now());
     $date = \Illuminate\Support\Carbon::parse($date);
     $dayName = $date->copy()->locale('ar')->translatedFormat('l');
     $d = $date->format('d');
