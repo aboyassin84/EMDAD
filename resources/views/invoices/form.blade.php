@@ -77,7 +77,7 @@
     <div class="alert text-white text-center fw-bold bg-dark mb-3 d-flex justify-content-between align-items-center">
         <a href="{{ route('invoices.index') }}" class="btn btn-light btn-sm">رجوع</a>
         <h4 class="mb-0">{{ $editing ? 'تعديل '.$invoice->number : 'إصدار فاتورة شراء' }}</h4>
-        <span class="stat-chip">{{ $editing ? 'فاتورة غير مسددة قابلة للتعديل' : ($claim?->number ?? 'فاتورة جديدة') }}</span>
+        <span class="stat-chip">{{ $editing ? ($invoice->number.( $invoice->mismatchesClaim() ? ' — أكمل الأصناف ثم احفظ' : ' — تعديل')) : ($claim?->number ?? 'فاتورة جديدة') }}</span>
     </div>
     <style>
         .invoice-form-page .select2-results__option {
@@ -379,7 +379,7 @@
             </div>
         @endif
 
-        @if ($claim && ! $editing)
+        @if ($claim)
             <div id="shortfallDeferBox" class="alert alert-dark mb-3 d-none">
                 <div class="fw-bold mb-2">أصناف الفاتورة أكبر من مبلغ المطالبة. أدخل السعر الحقيقي ثم احفظ الفرق لاستكماله لاحقاً.</div>
                 <div id="shortfallDeferList" class="mb-2"></div>

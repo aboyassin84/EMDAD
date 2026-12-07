@@ -282,6 +282,9 @@
             @elseif ($linked->mismatchesClaim())
                 <div class="alert alert-warning fw-bold">
                     تنبيه: أصل أصناف الفاتورة (@money($linked->originalGoodsCost())) غير مساوٍ لأصل مبالغ توريد الموردين في المطالبة (@money($claim->goodsSupplierTotal())).
+                    @if ($linked->canAmendItems())
+                        <a href="{{ route('invoices.edit', $linked) }}" class="btn btn-sm btn-dark ms-2">إكمال الأصناف</a>
+                    @endif
                 </div>
             @endif
         @endif

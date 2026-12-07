@@ -107,10 +107,10 @@
                                 <a class="btn btn-sm btn-outline-danger" href="{{ route('invoices.return-handover', $invoice) }}" target="_blank">محضر مرتجع</a>
                             @endif
                             @can('تعديل')
-                                @if ($invoice->isPaid())
+                                @if ($invoice->canAmendItems())
+                                    <a class="btn btn-sm btn-warning" href="{{ route('invoices.edit', $invoice) }}"><i class="fas fa-pen"></i> {{ $invoice->mismatchesClaim() ? 'إكمال الأصناف' : 'تعديل' }}</a>
+                                @elseif ($invoice->isPaid())
                                     <span class="text-muted small d-block mt-1">مسددة — غير قابلة للتعديل</span>
-                                @else
-                                    <a class="btn btn-sm btn-warning" href="{{ route('invoices.edit', $invoice) }}"><i class="fas fa-pen"></i> تعديل</a>
                                 @endif
                             @endcan
                         </td>

@@ -256,6 +256,27 @@ class PurchaseInvoice extends Model
         return $this->isPaid();
     }
 
+    public function canAmendItems(): bool
+    {
+        if (! $this->financial_claim_id) {
+            return false;
+        }
+
+        if ($this->handed_over_at) {
+            return false;
+        }
+
+        if ($this->exists && $this->handovers()->exists()) {
+            return false;
+        }
+
+        if ($this->exists && $this->returns()->exists()) {
+            return false;
+        }
+
+        return true;
+    }
+
     public function scopeForSupplier($query, int|string $supplierId)
     {
         return $query->where(function ($inner) use ($supplierId) {

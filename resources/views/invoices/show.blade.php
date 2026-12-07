@@ -18,10 +18,10 @@
                 <a href="{{ route('invoices.return-handover', $invoice) }}" target="_blank" class="btn btn-outline-danger btn-sm">محضر استلام المرتجع</a>
             @endif
             @can('تعديل')
-                @if ($invoice->isPaid())
+                @if ($invoice->canAmendItems())
+                    <a href="{{ route('invoices.edit', $invoice) }}" class="btn btn-warning btn-sm"><i class="fas fa-pen"></i> {{ $invoice->mismatchesClaim() ? 'إكمال الأصناف' : 'تعديل الفاتورة' }}</a>
+                @elseif ($invoice->isPaid())
                     <span class="badge bg-secondary">مسددة — غير قابلة للتعديل</span>
-                @else
-                    <a href="{{ route('invoices.edit', $invoice) }}" class="btn btn-warning btn-sm"><i class="fas fa-pen"></i> تعديل الفاتورة</a>
                 @endif
             @endcan
         </div>
@@ -43,6 +43,9 @@
         @elseif ($invoice->mismatchesClaim())
             <div class="alert alert-warning fw-bold">
                 تنبيه: أصل أصناف الفاتورة (@money($invoice->originalGoodsCost())) غير مساوٍ لأصل مبالغ توريد الموردين في المطالبة (@money($invoice->claim->goodsSupplierTotal())).
+                @if ($invoice->canAmendItems())
+                    <a href="{{ route('invoices.edit', $invoice) }}" class="btn btn-sm btn-dark ms-2">إكمال الأصناف</a>
+                @endif
             </div>
         @endif
     @endif

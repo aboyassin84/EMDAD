@@ -97,6 +97,11 @@ class PurchaseInvoiceController extends Controller
         }
 
         if ($claim->purchaseInvoice) {
+            if ($claim->purchaseInvoice->canAmendItems()) {
+                return redirect()->route('invoices.edit', $claim->purchaseInvoice)
+                    ->with('success', 'هذه المطالبة لها فاتورة بالفعل. أكمل الأصناف هنا ثم احفظ التعديل.');
+            }
+
             return redirect()->route('invoices.show', $claim->purchaseInvoice)
                 ->with('error', 'هذه المطالبة مرتبطة بفاتورة بالفعل.');
         }
@@ -119,12 +124,16 @@ class PurchaseInvoiceController extends Controller
 
         $claim = FinancialClaim::with(['purchaseInvoice', 'suppliers'])->findOrFail($data['financial_claim_id']);
 
-        if (! $claim->isSuppliers() || $claim->purchaseInvoice || ! $claim->needsPurchaseInvoice()) {
+        if (! $claim->isSuppliers() || ! $claim->needsPurchaseInvoice()) {
             return back()->with('error', 'لا يمكن ربط الفاتورة بهذه المطالبة.')->withInput();
         }
 
         if (! $claim->isSettled()) {
             return back()->with('error', 'لا يمكن إضافة الفاتورة قبل تأكيد استلام مبلغ المطالبة.')->withInput();
+        }
+
+        if ($claim->purchaseInvoice) {
+            return $this->persistExistingInvoice($request, $claim->purchaseInvoice, $data);
         }
 
         $invoice = DB::transaction(function () use ($data, $request, $claim) {
@@ -144,17 +153,11 @@ class PurchaseInvoiceController extends Controller
             if ($request->boolean('defer_shortfalls')) {
                 $invoice->recordSupplierShortfalls();
             }
+
             return $invoice;
         });
 
-        $invoice->load(['claim', 'shortfalls.supplier']);
-        $message = 'تم إصدار فاتورة الشراء '.$invoice->number.' وربطها بالمطالبة '.$claim->number.'. ارفع مستندات الموردين من صفحة المستندات.';
-        if ($invoice->shortfalls->isNotEmpty()) {
-            $bits = $invoice->shortfalls->map(fn ($gap) => ($gap->supplier?->name ?? 'مورد').' '.number_format((float) $gap->amount, 3, '.', ''));
-            $message .= ' فُتح استكمال لاحق: '.$bits->implode('، ').'.';
-        }
-
-        return redirect()->route('claims.documents', $claim)->with('success', $message);
+        return $this->afterInvoiceSaved($invoice, $claim, created: true);
     }
 
     public function show(PurchaseInvoice $invoice): View
@@ -166,8 +169,8 @@ class PurchaseInvoiceController extends Controller
 
     public function edit(PurchaseInvoice $invoice): View|RedirectResponse
     {
-        if ($invoice->isLocked()) {
-            return redirect()->route('invoices.show', $invoice)->with('error', 'لا يمكن تعديل فاتورة مسددة.');
+        if (! $invoice->canAmendItems()) {
+            return redirect()->route('invoices.show', $invoice)->with('error', 'لا يمكن تعديل هذه الفاتورة بعد التسليم أو تسجيل مرتجع.');
         }
 
         $invoice->load(['items.item', 'items.supplier', 'attachments.supplier', 'claim.suppliers', 'claim.project', 'claim.expenses']);
@@ -177,29 +180,15 @@ class PurchaseInvoiceController extends Controller
 
     public function update(Request $request, PurchaseInvoice $invoice): RedirectResponse
     {
-        if ($invoice->isLocked()) {
-            return back()->with('error', 'لا يمكن تعديل فاتورة مسددة.');
+        if (! $invoice->canAmendItems()) {
+            return back()->with('error', 'لا يمكن تعديل هذه الفاتورة بعد التسليم أو تسجيل مرتجع.');
         }
 
         SecureUpload::dropEmpty($request);
         $data = $this->validated($request);
         $this->assertLineItemsMatchSupplierCategory($data);
-        $invoice->load('claim.suppliers');
 
-        DB::transaction(function () use ($invoice, $data, $request) {
-            $invoice->update([
-                'invoice_date' => $data['invoice_date'],
-                'project_id' => $data['project_id'],
-                'supplier_id' => $this->headerSupplierId($data['lines']),
-                'notes' => $data['notes'] ?? null,
-            ]);
-
-            $invoice->items()->delete();
-            $this->syncLines($invoice, $data['lines']);
-            $this->syncRelatedClaims($invoice);
-        });
-
-        return redirect()->route('invoices.show', $invoice)->with('success', 'تم تحديث الفاتورة.');
+        return $this->persistExistingInvoice($request, $invoice, $data);
     }
 
     public function destroy(PurchaseInvoice $invoice): RedirectResponse
@@ -373,6 +362,64 @@ class PurchaseInvoiceController extends Controller
         abort_unless($attachment->attachable_id === $invoice->id && $attachment->attachable_type === $invoice->getMorphClass(), 404);
 
         return Storage::disk('public')->download($attachment->file_path, $attachment->original_name);
+    }
+
+    private function persistExistingInvoice(Request $request, PurchaseInvoice $invoice, array $data): RedirectResponse
+    {
+        if (! $invoice->canAmendItems()) {
+            return back()->with('error', 'لا يمكن تعديل هذه الفاتورة بعد التسليم أو تسجيل مرتجع.')->withInput();
+        }
+
+        $invoice->load('claim.suppliers');
+
+        DB::transaction(function () use ($invoice, $data, $request) {
+            $invoice->update([
+                'invoice_date' => $data['invoice_date'],
+                'project_id' => $invoice->claim?->project_id ?: $data['project_id'],
+                'supplier_id' => $this->headerSupplierId($data['lines']),
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            $invoice->items()->delete();
+            $this->syncLines($invoice, $data['lines']);
+            if ($request->boolean('defer_shortfalls')) {
+                $invoice->recordSupplierShortfalls();
+            }
+            $this->syncRelatedClaims($invoice);
+        });
+
+        $invoice->refresh()->load(['claim', 'shortfalls.supplier']);
+
+        return $this->afterInvoiceSaved($invoice, $invoice->claim, created: false);
+    }
+
+    private function afterInvoiceSaved(PurchaseInvoice $invoice, ?FinancialClaim $claim, bool $created): RedirectResponse
+    {
+        $invoice->load(['claim', 'shortfalls.supplier']);
+        $claim ??= $invoice->claim;
+
+        if ($invoice->mismatchesClaim()) {
+            $message = $created
+                ? 'تم حفظ الفاتورة '.$invoice->number.'، لكن الأصناف لا تطابق مبلغ المطالبة بعد. أكمل باقي الأصناف ثم احفظ.'
+                : 'تم تحديث الفاتورة '.$invoice->number.'، وما زال إجمالي الأصناف لا يطابق المطالبة. أكمل الباقي ثم احفظ.';
+
+            return redirect()->route('invoices.edit', $invoice)->with('warning', $message);
+        }
+
+        $message = $created
+            ? 'تم إصدار فاتورة الشراء '.$invoice->number.' وربطها بالمطالبة '.($claim?->number ?? '').'. ارفع مستندات الموردين من صفحة المستندات.'
+            : 'تم تحديث الفاتورة '.$invoice->number.' لتشمل كل الأصناف.';
+
+        if ($invoice->shortfalls->isNotEmpty()) {
+            $bits = $invoice->shortfalls->map(fn ($gap) => ($gap->supplier?->name ?? 'مورد').' '.number_format((float) $gap->amount, 3, '.', ''));
+            $message .= ' فُتح استكمال لاحق: '.$bits->implode('، ').'.';
+        }
+
+        if ($created && $claim) {
+            return redirect()->route('claims.documents', $claim)->with('success', $message);
+        }
+
+        return redirect()->route('invoices.show', $invoice)->with('success', $message);
     }
 
     private function formData(): array
